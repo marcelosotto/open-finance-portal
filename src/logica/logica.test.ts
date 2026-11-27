@@ -146,3 +146,23 @@ describe('menu do BFF (RN04)', () => {
     expect(TELAS_PRONTAS.has('T31')).toBe(true);
   });
 });
+
+describe('motivo da mudança (RN35)', () => {
+  it('de 10 a 1000 caracteres, sem contar os espaços das pontas', async () => {
+    const { conferirMotivo, cabecalhoDoMotivo, SEM_MOTIVO } = await import('./motivo');
+    expect(conferirMotivo('curto')).toBe(SEM_MOTIVO);
+    expect(conferirMotivo('   teste      ')).toBe(SEM_MOTIVO);
+    expect(conferirMotivo('teste de instabilidade')).toBeNull();
+    expect(conferirMotivo('m'.repeat(1001))).toBe(SEM_MOTIVO);
+    expect(cabecalhoDoMotivo(' migração de endereço ')).toBe('migra%C3%A7%C3%A3o%20de%20endere%C3%A7o');
+  });
+});
+
+describe('ações da tela (RN04)', () => {
+  it('lê as ações liberadas', async () => {
+    const { acoesDaTela } = await import('./menus');
+    const menus: Menu[] = [{ codigo: 'simulador', nome: 'Simulador', telas: [{ codigo: 'T40', nome: 'Bancos', acoes: ['ver', 'alterar'] }] }];
+    expect(acoesDaTela('T40', menus)).toEqual(['ver', 'alterar']);
+    expect(acoesDaTela('T41', menus)).toEqual([]);
+  });
+});

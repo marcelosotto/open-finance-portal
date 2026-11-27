@@ -3,10 +3,11 @@ import { pedir } from './api/bff';
 import type { Eu, Problema } from './api/tipos';
 import { Casca } from './componentes/Casca';
 import { Carregando, ProblemaNaTela } from './componentes/Basicos';
-import { TELAS_PRONTAS, nomeDaTela, telaInicial } from './logica/menus';
+import { TELAS_PRONTAS, acoesDaTela, nomeDaTela, telaInicial } from './logica/menus';
 import { guardarPerfil, perfilGuardado, type PerfilDeTeste } from './logica/perfis';
 import { Busca } from './telas/Busca';
 import { Fluxos, NaoDisponivel, SaudeDoColetor, TelaDoBff } from './telas/Coleta';
+import { Auditoria, BancosSimulados, CenariosDoSimulador, PerfisDoSimulador } from './telas/Simulador';
 import { Situacao } from './telas/Situacao';
 
 const armazenamento = typeof window === 'undefined' ? undefined : window.localStorage;
@@ -77,6 +78,14 @@ function Tela({ codigo, perfil, eu, abrir }: { codigo: string; perfil: PerfilDeT
       return <SaudeDoColetor perfil={perfil} />;
     case 'T31':
       return <Fluxos perfil={perfil} />;
+    case 'T40':
+      return <BancosSimulados perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} abrir={abrir} />;
+    case 'T41':
+      return <PerfisDoSimulador perfil={perfil} />;
+    case 'T42':
+      return <CenariosDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} abrir={abrir} />;
+    case 'T53':
+      return <Auditoria perfil={perfil} />;
     case 'T32':
       return <TelaDoBff perfil={perfil} titulo={nome} caminho="/v1/configuracao/itens/coletor.cota" explicacao="A cota da coleta, os filtros da biblioteca, as famílias e o semáforo do Coletor." />;
     default:

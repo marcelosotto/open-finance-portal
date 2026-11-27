@@ -9,6 +9,7 @@ export interface Problema {
   title: string;
   status: number;
   correlationId?: string;
+  detail?: string;
   errors?: { campo: string; mensagem: string }[];
 }
 
