@@ -1,0 +1,128 @@
+import { vi } from 'vitest';
+
+export interface PedidoFeito {
+  url: string;
+  metodo: string;
+  cabecalhos: Record<string, string>;
+  corpo: unknown;
+}
+
+type Resposta = { status?: number; corpo?: unknown } | 'sem-resposta';
+
+/** Um BFF falso no fetch: cada rota ("GET /v1/eu") devolve a resposta dada; guarda os pedidos feitos. */
+export function bffFalso(rotas: Record<string, Resposta | ((pedido: PedidoFeito) => Resposta)>) {
+  const pedidos: PedidoFeito[] = [];
+  const fetchFalso = vi.fn(async (url: string, init?: RequestInit) => {
+    const pedido: PedidoFeito = {
+      url,
+      metodo: init?.method ?? 'GET',
+      cabecalhos: (init?.headers ?? {}) as Record<string, string>,
+      corpo: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+    };
+    pedidos.push(pedido);
+    const regra = rotas[`${pedido.metodo} ${url}`];
+    const resposta = typeof regra === 'function' ? regra(pedido) : regra;
+    if (resposta === undefined || resposta === 'sem-resposta') {
+      throw new TypeError('Failed to fetch');
+    }
+    const status = resposta.status ?? 200;
+    return new Response(resposta.corpo === undefined ? '' : JSON.stringify(resposta.corpo), {
+      status,
+      headers: { 'Content-Type': status >= 400 ? 'application/problem+json' : 'application/json' },
+    });
+  });
+  vi.stubGlobal('fetch', fetchFalso);
+  return pedidos;
+}
+
+export const EU_ATENDIMENTO = {
+  usuario: { id: 'bruna.teste', nome: 'bruna.teste' },
+  perfis: ['atendimento'],
+  modoLocal: true,
+  menus: [
+    {
+      codigo: 'atendimento',
+      nome: 'Atendimento',
+      telas: [
+        { codigo: 'T01', nome: 'Busca do cliente', acoes: ['fazer'] },
+        { codigo: 'T02', nome: 'Resultado do cliente', acoes: ['ver'] },
+        { codigo: 'T03', nome: 'Escalar para Engenharia', acoes: ['fazer'] },
+      ],
+    },
+  ],
+};
+
+export const EU_ENGENHARIA = {
+  usuario: { id: 'igor.teste', nome: 'igor.teste' },
+  perfis: ['engenharia'],
+  modoLocal: true,
+  menus: [
+    ...EU_ATENDIMENTO.menus,
+    { codigo: 'mqd', nome: 'MQD', telas: [{ codigo: 'T10', nome: 'Prévia do IQD', acoes: ['ver'] }] },
+    {
+      codigo: 'coletor',
+      nome: 'Coletor',
+      telas: [
+        { codigo: 'T30', nome: 'Saúde', acoes: ['ver'] },
+        { codigo: 'T31', nome: 'Fluxos com atenção', acoes: ['ver', 'fazer'] },
+        { codigo: 'T32', nome: 'Configuração do Coletor', acoes: ['ver'] },
+        { codigo: 'T33', nome: 'Instituições e endpoints', acoes: ['ver'] },
+      ],
+    },
+  ],
+};
+
+export const SITUACAO = {
+  atualizadoEm: '2026-11-27T13:42:30.000Z',
+  cor: 'amarelo',
+  informacaoFaltando: true,
+  frase: { codigo: 'ST-22', texto: 'Parte dos dados de outros bancos está chegando com atraso.' },
+  blocos: [
+    { codigo: 'coleta', nome: 'Coleta', cor: 'amarelo', frase: { codigo: 'ST-02', texto: 'O Banco Lento está demorando para responder.' }, desde: 'desde 08:15' },
+    { codigo: 'simulador', nome: 'Simulador', cor: 'verde', frase: { codigo: 'ST-06', texto: 'Os bancos simulados estão respondendo.' }, desde: null },
+    { codigo: 'mqd', nome: 'Qualidade (MQD)', cor: 'cinza', frase: { codigo: 'ST-08', texto: 'Ainda sem informação.' }, desde: null },
+  ],
+  bancos: [
+    { banco: 'Banco Lento', cor: 'amarelo', frase: { codigo: 'ST-11', texto: 'Os dados chegam com atraso.' } },
+    { banco: 'Banco Alfa', cor: 'verde', frase: { codigo: 'ST-10', texto: 'Tudo certo.' } },
+  ],
+  oQueDizer: { codigo: 'SD-02', texto: 'Os dados do Banco Lento podem demorar algumas horas para aparecer. Não é preciso fazer nada.' },
+  resumoParaCopiar: 'Situação da plataforma em 27/11 às 10:42 (horário de Brasília)',
+  versaoDoCatalogo: '2026.11-rascunho',
+};
+
+export const RESULTADO = {
+  buscaId: 'b1',
+  criterioMascarado: '***.456.789-**',
+  periodo: { de: '2026-10-28T00:00:00.000Z', ate: '2026-11-27T00:00:00.000Z' },
+  corGeral: 'amarelo',
+  informacaoFaltando: false,
+  secoes: [
+    {
+      direcao: 'trouxe',
+      bancos: [
+        {
+          banco: 'Banco Alfa',
+          cor: 'amarelo',
+          produtos: [
+            { produto: 'Cartão de crédito', cor: 'amarelo', motivo: { codigo: 'FR-12', texto: 'O Banco Alfa pediu para esperarmos um pouco.', quando: '2026-11-26T13:15:00.000Z', cor: 'amarelo', banco: 'Banco Alfa', produto: 'Cartão de crédito' } },
+            { produto: 'Conta', cor: 'cinza', motivo: null },
+          ],
+        },
+      ],
+    },
+    { direcao: 'levou', bancos: [{ banco: 'Banco Gama', cor: 'verde', produtos: [{ produto: 'Conta', cor: 'verde', motivo: null }] }] },
+  ],
+  linhaDoTempo: Array.from({ length: 12 }, (_, i) => ({
+    codigo: 'FR-11',
+    texto: `Frase ${i + 1} da linha do tempo.`,
+    quando: `2026-11-${String(26 - i).padStart(2, '0')}T13:15:00.000Z`,
+    cor: i === 0 ? undefined : 'verde',
+    banco: 'Banco Alfa',
+    produto: 'Conta',
+  })),
+  temMais: false,
+  oQueDizer: { codigo: 'OD-02', texto: 'O Banco Alfa está recebendo muitos pedidos e pediu um tempo.' },
+  versaoDoCatalogo: '2026.11-rascunho',
+  avisos: [],
+};

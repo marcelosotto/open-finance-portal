@@ -10,3 +10,11 @@ desenha o que o BFF devolve.
 ## Situação
 Repositório novo. As specs seguem a sequência do back-office (`docs/07-gerenciamento/sequencia-de-specs.md`):
 `001-casca-e-situacao` e `002-simulador`.
+
+## Como rodar
+- Portões (tipos, testes de componente com cobertura e build), num contêiner do Node:
+  `bash tools/portoes-no-docker.sh`
+- Ambiente: no back-office, `docker compose --profile dubles up --build -d` sobe o portal em
+  `http://localhost:5173`, junto com o BFF. Com a porta 8080 da máquina ocupada, `SIMULADOR_PORTA=18080`.
+- Ponta a ponta (Playwright num contêiner ligado à rede do compose): `bash tools/e2e-no-docker.sh`
+- Desenvolvimento com recarga: `npm run dev`, com `BFF_URL` apontando para o BFF (padrão `http://localhost:8090`).
