@@ -1,0 +1,264 @@
+import { render, screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '../App';
+import { EU_ATENDIMENTO, EU_ENGENHARIA, RESULTADO, SITUACAO, bffFalso } from '../testes/bffFalso';
+
+const usuario = () => userEvent.setup();
+
+describe('casca e perfil (história 1)', () => {
+  it('mostra só o que o BFF liberou e manda o perfil de teste', async () => {
+    const pedidos = bffFalso({ 'GET /v1/eu': { corpo: EU_ATENDIMENTO }, 'GET /v1/situacao': { corpo: SITUACAO } });
+    render(<App />);
+    const menu = await screen.findByRole('navigation', { name: 'Menu principal' });
+    await within(menu).findByText('Busca do cliente');
+    expect(within(menu).getByText('Situação da plataforma')).toBeInTheDocument();
+    expect(within(menu).queryByText('Resultado do cliente')).toBeNull();
+    expect(within(menu).queryByText('Escalar para Engenharia')).toBeNull();
+    expect(within(menu).queryByText('Coletor')).toBeNull();
+    expect(pedidos[0]!.cabecalhos).toMatchObject({ 'X-Perfil-Teste': 'atendimento', 'X-Usuario-Teste': 'bruna.teste' });
+  });
+
+  it('troca o perfil, guarda só o código e abre e fecha o menu', async () => {
+    const pedidos = bffFalso({
+      'GET /v1/eu': (p) => ({ corpo: p.cabecalhos['X-Perfil-Teste'] === 'engenharia' ? EU_ENGENHARIA : EU_ATENDIMENTO }),
+      'GET /v1/situacao': { corpo: SITUACAO },
+    });
+    render(<App />);
+    const u = usuario();
+    await screen.findByText('Busca do cliente');
+    await u.selectOptions(screen.getByLabelText('Perfil de teste'), 'engenharia');
+    expect(await screen.findByText('Fluxos com atenção')).toBeInTheDocument();
+    expect(window.localStorage.getItem('portal.perfil')).toBe('engenharia');
+    expect(pedidos.some((p) => p.cabecalhos['X-Usuario-Teste'] === 'igor.teste')).toBe(true);
+
+    await u.click(screen.getByRole('button', { name: 'Fechar o menu' }));
+    expect(screen.queryByText('Fluxos com atenção')).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Abrir o menu' }));
+    expect(screen.getByText('Fluxos com atenção')).toBeInTheDocument();
+  });
+
+  it('tela que o portal ainda não desenha', async () => {
+    bffFalso({ 'GET /v1/eu': { corpo: EU_ENGENHARIA }, 'GET /v1/situacao': { corpo: SITUACAO } });
+    render(<App />);
+    await usuario().click(await screen.findByText('Prévia do IQD'));
+    expect(screen.getByText('Esta tela ainda não está disponível.')).toBeInTheDocument();
+    expect(window.location.hash).toBe('#T10');
+  });
+
+  it('BFF fora do ar vira o estado comum com "Tentar de novo"', async () => {
+    bffFalso({});
+    render(<App />);
+    expect(await screen.findByText('Não conseguimos carregar esta tela agora. Tente de novo em alguns minutos.')).toBeInTheDocument();
+    bffFalso({ 'GET /v1/eu': { corpo: EU_ATENDIMENTO }, 'GET /v1/situacao': { corpo: SITUACAO } });
+    await usuario().click(screen.getByRole('button', { name: 'Tentar de novo' }));
+    expect(await screen.findByText('Busca do cliente')).toBeInTheDocument();
+  });
+});
+
+describe('T00 situação da plataforma (história 2)', () => {
+  it('blocos e bancos com ícone e palavra, o que dizer e copiar o resumo', async () => {
+    bffFalso({ 'GET /v1/eu': { corpo: EU_ATENDIMENTO }, 'GET /v1/situacao': { corpo: SITUACAO } });
+    const u = usuario();
+    const copiado = vi.spyOn(navigator.clipboard, 'writeText');
+    render(<App />);
+    const coleta = await screen.findByRole('article', { name: 'Coleta' });
+    expect(within(coleta).getByText('Atenção')).toBeInTheDocument();
+    expect(within(coleta).getByText('desde 08:15')).toBeInTheDocument();
+    expect(within(screen.getByRole('article', { name: 'Qualidade (MQD)' })).getByText('Sem informação')).toBeInTheDocument();
+    expect(screen.getByText('atualizado às 10:42:30')).toBeInTheDocument();
+    expect(within(screen.getByRole('table', { name: 'Bancos' })).getByText('Os dados chegam com atraso.')).toBeInTheDocument();
+    expect(screen.getByText(SITUACAO.oQueDizer.texto)).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Ver detalhe técnico' })).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Copiar resumo para a engenharia' }));
+    expect(copiado).toHaveBeenCalledWith(SITUACAO.resumoParaCopiar);
+    expect(await screen.findByText('Copiado.')).toBeInTheDocument();
+  });
+
+  it('a Engenharia abre o detalhe técnico', async () => {
+    bffFalso({
+      'GET /v1/eu': { corpo: EU_ENGENHARIA },
+      'GET /v1/situacao': { corpo: { ...SITUACAO, cor: 'verde', bancos: [] } },
+      'GET /v1/coletor/saude': { corpo: { semaforo: 'verde', transmissoras: [], alertasAbertos: [] } },
+    });
+    render(<App />);
+    expect(await screen.findByText('Tudo certo, com informação faltando')).toBeInTheDocument();
+    await usuario().click(screen.getByRole('button', { name: 'Ver detalhe técnico' }));
+    expect(await screen.findByText('Nenhum alerta aberto.')).toBeInTheDocument();
+  });
+
+  it('erro da situação mostra a frase do BFF', async () => {
+    bffFalso({
+      'GET /v1/eu': { corpo: EU_ATENDIMENTO },
+      'GET /v1/situacao': { status: 403, corpo: { type: 'urn:backoffice:sem-permissao', title: 'Seu perfil não tem acesso a esta tela.', status: 403 } },
+    });
+    render(<App />);
+    expect(await screen.findByText('Seu perfil não tem acesso a esta tela.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+  });
+});
+
+async function abrirBusca() {
+  render(<App />);
+  await usuario().click(await screen.findByText('Busca do cliente'));
+}
+
+describe('T01 e T02 busca e resultado (história 3)', () => {
+  it('só busca com CPF válido, manda o valor no corpo e limpa o campo', async () => {
+    const pedidos = bffFalso({
+      'GET /v1/eu': { corpo: EU_ATENDIMENTO },
+      'GET /v1/situacao': { corpo: SITUACAO },
+      'POST /v1/atendimento/buscas': { corpo: RESULTADO },
+    });
+    await abrirBusca();
+    const u = usuario();
+    const campo = screen.getByLabelText('CPF ou CNPJ', { selector: 'input[type="password"]' });
+    expect(campo).toHaveAttribute('type', 'password');
+    expect(campo).toHaveAttribute('autocomplete', 'off');
+    await u.type(campo, '12345678900');
+    expect(campo).toHaveValue('123.456.789-00');
+    expect(screen.getByText('Confira o número digitado')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Buscar' })).toBeDisabled();
+    await u.clear(campo);
+    await u.type(campo, '12345678909');
+    await u.selectOptions(screen.getByLabelText('Período'), '7');
+    await u.click(screen.getByRole('button', { name: 'Buscar' }));
+
+    expect(await screen.findByText('Cliente ***.456.789-**')).toBeInTheDocument();
+    const busca = pedidos.find((p) => p.url === '/v1/atendimento/buscas')!;
+    expect(busca.metodo).toBe('POST');
+    expect(busca.corpo).toEqual({ tipo: 'cpf', valor: '123.456.789-09', periodoDias: 7 });
+    expect(pedidos.every((p) => !p.url.includes('12345678909'))).toBe(true);
+    expect(window.localStorage.getItem('portal.perfil') ?? '').not.toContain('123');
+  });
+
+  it('mostra as duas seções, o que dizer e a linha do tempo com "Ver mais"', async () => {
+    bffFalso({ 'GET /v1/eu': { corpo: EU_ATENDIMENTO }, 'GET /v1/situacao': { corpo: SITUACAO }, 'POST /v1/atendimento/buscas': { corpo: RESULTADO } });
+    await abrirBusca();
+    const u = usuario();
+    await u.click(screen.getByLabelText('Protocolo'));
+    await u.type(screen.getByLabelText('Protocolo', { selector: 'input[type="text"]' }), '8f2b6d1e-4c3a-4b8e-9f5d-2a1c7e9b0d34');
+    await u.click(screen.getByRole('button', { name: 'Buscar' }));
+
+    expect(await screen.findByText('Dados que o cliente trouxe de outros bancos')).toBeInTheDocument();
+    expect(screen.getByText('Dados que o cliente levou para outros bancos')).toBeInTheDocument();
+    expect(within(screen.getByRole('article', { name: 'Banco Alfa' })).getByText('O Banco Alfa pediu para esperarmos um pouco.')).toBeInTheDocument();
+    expect(screen.getByText(RESULTADO.oQueDizer.texto)).toBeInTheDocument();
+    expect(screen.queryByText('Frase 12 da linha do tempo.')).toBeNull();
+    await u.click(screen.getByRole('button', { name: 'Ver mais' }));
+    expect(screen.getByText('Frase 12 da linha do tempo.')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Nova busca' }));
+    expect(screen.getByRole('button', { name: 'Buscar' })).toBeDisabled();
+  });
+
+  it('nada encontrado, aviso parcial e autorização', async () => {
+    bffFalso({
+      'GET /v1/eu': { corpo: EU_ATENDIMENTO },
+      'GET /v1/situacao': { corpo: SITUACAO },
+      'POST /v1/atendimento/buscas': {
+        corpo: { ...RESULTADO, secoes: [], linhaDoTempo: [], avisos: [{ modulo: 'mqd', texto: 'Parte das informações está indisponível agora.' }] },
+      },
+    });
+    await abrirBusca();
+    const u = usuario();
+    await u.click(screen.getByLabelText('Autorização'));
+    const campo = screen.getByLabelText('Código da autorização');
+    await u.type(campo, 'nao-e-urn');
+    expect(screen.getByText('Confira o código da autorização')).toBeInTheDocument();
+    await u.clear(campo);
+    await u.type(campo, 'urn:bancoalfa:C1DD33123');
+    await u.click(screen.getByRole('button', { name: 'Buscar' }));
+    expect(await screen.findByText('Não encontramos nada do Open Finance para este cliente nos últimos 30 dias.')).toBeInTheDocument();
+    expect(screen.getByText('Parte das informações está indisponível agora. O que aparece abaixo pode estar incompleto.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Buscar por outro dado' })).toBeInTheDocument();
+  });
+
+  it('422 e 429 mostram a frase do BFF; a conta fica desligada', async () => {
+    let vez = 0;
+    bffFalso({
+      'GET /v1/eu': { corpo: EU_ATENDIMENTO },
+      'GET /v1/situacao': { corpo: SITUACAO },
+      'POST /v1/atendimento/buscas': () =>
+        ++vez === 1
+          ? { status: 422, corpo: { type: 'urn:backoffice:invalido', title: 'Confira o número digitado', status: 422, errors: [{ campo: 'valor', mensagem: 'Confira o número digitado' }] } }
+          : { status: 429, corpo: { type: 'urn:backoffice:muitas-buscas', title: 'Muitas buscas seguidas. Aguarde alguns minutos.', status: 429 } },
+    });
+    await abrirBusca();
+    const u = usuario();
+    expect(screen.getByLabelText('Conta')).toBeDisabled();
+    await u.type(screen.getByLabelText('CPF ou CNPJ', { selector: 'input[type="password"]' }), '11222333000181');
+    await u.click(screen.getByRole('button', { name: 'Buscar' }));
+    expect(await screen.findAllByText('Confira o número digitado')).toHaveLength(2);
+    expect(screen.getByLabelText('CPF ou CNPJ', { selector: 'input[type="password"]' })).toHaveValue('');
+    await u.type(screen.getByLabelText('CPF ou CNPJ', { selector: 'input[type="password"]' }), '12345678909');
+    await u.click(screen.getByRole('button', { name: 'Buscar' }));
+    expect(await screen.findByText('Muitas buscas seguidas. Aguarde alguns minutos.')).toBeInTheDocument();
+  });
+});
+
+describe('telas da coleta (história 4)', () => {
+  const rotas = {
+    'GET /v1/eu': { corpo: EU_ENGENHARIA },
+    'GET /v1/situacao': { corpo: SITUACAO },
+    'GET /v1/coletor/saude': {
+      corpo: {
+        semaforo: 'amarelo',
+        motivo: 'Banco Lento com 2h de atraso',
+        atualizadoEm: '2026-11-27T13:42:30.000Z',
+        transmissoras: [{ nome: 'Banco Lento', cor: 'amarelo', vencidos: 840, atrasoMinutos: 120, coletasUltimaHora: 210, respostas529: 12, taxaDeErro: 0.079 }],
+        envio: { bufferTamanho: 3, bufferIdadeMaisAntigoSegundos: 9 },
+        baseDeTransacoes: { gravadosUltimaHora: 10, falhasUltimaHora: 0 },
+        instancias: { ativas: 3, paradas: 0 },
+        alertasAbertos: [
+          { nivel: 'amarelo', tipo: 'atraso', abertoEm: '2026-11-27T11:15:00.000Z', banco: 'Banco Lento', detalhe: 'Atraso acima do limite' },
+          { nivel: 'vermelho', tipo: 'quarentena', abertoEm: '2026-11-27T12:00:00.000Z', banco: null, detalhe: 'Fluxos em quarentena' },
+          { nivel: 'informativo', tipo: 'aviso', abertoEm: '2026-11-27T12:30:00.000Z', banco: null, detalhe: 'Versão nova' },
+        ],
+      },
+    },
+    'GET /v1/coletor/fluxos?estado=em_quarentena': { corpo: { itens: [] } },
+    'GET /v1/coletor/fluxos?estado=bloqueado': {
+      corpo: { itens: [{ fluxoId: 'f1', transmissora: 'org', consentId: 'urn:x:1', resourceId: 'r1', familia: 'accounts', estado: 'bloqueado', falhasSeguidas: 2, ultimoDesfecho: '401', ultimoCodigoDeErro: null, ultimaColetaEm: null }] },
+    },
+    'GET /v1/configuracao/itens/coletor.cota': { status: 501, corpo: { type: 'urn:backoffice:nao-implementada', title: 'Esta tela ainda não está disponível.', status: 501 } },
+    'GET /v1/configuracao/itens': { corpo: { itens: [] } },
+  };
+
+  it('T30 mostra a tabela, o resumo e os alertas', async () => {
+    bffFalso(rotas);
+    render(<App />);
+    await usuario().click(await screen.findByText('Saúde'));
+    const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
+    expect(within(tabela).getByText('2 h')).toBeInTheDocument();
+    expect(within(tabela).getByText('7,9%')).toBeInTheDocument();
+    expect(screen.getByText(/Instâncias: 3 ativas/)).toBeInTheDocument();
+    expect(screen.getByText(/Banco Lento: Atraso acima do limite/)).toBeInTheDocument();
+    expect(screen.getByText(/Coletor: Fluxos em quarentena/)).toBeInTheDocument();
+  });
+
+  it('T31 vazio e com itens', async () => {
+    bffFalso(rotas);
+    render(<App />);
+    const u = usuario();
+    await u.click(await screen.findByText('Fluxos com atenção'));
+    expect(await screen.findByText('Nenhum fluxo em quarentena.')).toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Bloqueados' }));
+    expect(await screen.findByText('urn:x:1')).toBeInTheDocument();
+  });
+
+  it('T32 mostra o estado do BFF e T33 o vazio', async () => {
+    bffFalso(rotas);
+    render(<App />);
+    const u = usuario();
+    await u.click(await screen.findByText('Configuração do Coletor'));
+    expect(await screen.findByText('Esta tela ainda não está disponível.')).toBeInTheDocument();
+    await u.click(screen.getByText('Instituições e endpoints'));
+    await waitFor(() => expect(screen.getByText('Os itens desta tela chegam com a spec de configuração do BFF.')).toBeInTheDocument());
+  });
+
+  it('abre a tela do endereço ao recarregar', async () => {
+    window.location.hash = '#T30';
+    bffFalso(rotas);
+    render(<App />);
+    expect(await screen.findByRole('table', { name: 'Transmissoras' })).toBeInTheDocument();
+  });
+});

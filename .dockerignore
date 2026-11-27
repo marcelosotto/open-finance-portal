@@ -1,0 +1,9 @@
+node_modules
+dist
+coverage
+.git
+.claude
+.specify
+specs
+playwright-report
+test-results
