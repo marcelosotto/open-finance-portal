@@ -4,18 +4,19 @@ import type { Problema } from './tipos';
 /** Frase do estado comum "Módulo indisponível (total)", quando nem o BFF responde. */
 export const SEM_RESPOSTA = 'Não conseguimos carregar esta tela agora. Tente de novo em alguns minutos.';
 
-export type Resposta<T> = { ok: true; dados: T } | { ok: false; problema: Problema };
+export type Resposta<T> = { ok: true; dados: T; etag?: string } | { ok: false; problema: Problema };
 
 /**
  * Pedido ao BFF, sempre pelo próprio endereço do portal (/v1), com o perfil fixo de teste (RN05, ADR-010).
  * Erro vira o problem+json do BFF; sem resposta, o estado comum de módulo indisponível.
  */
-export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: { metodo?: 'GET' | 'POST'; corpo?: unknown } = {}): Promise<Resposta<T>> {
+export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: { metodo?: 'GET' | 'POST' | 'PUT'; corpo?: unknown; cabecalhos?: Record<string, string> } = {}): Promise<Resposta<T>> {
   const cabecalhos: Record<string, string> = {
     'X-Perfil-Teste': perfil.codigo,
     'X-Usuario-Teste': perfil.usuario,
     Accept: 'application/json, application/problem+json',
   };
+  Object.assign(cabecalhos, opcoes.cabecalhos);
   if (opcoes.corpo !== undefined) {
     cabecalhos['Content-Type'] = 'application/json';
   }
@@ -40,7 +41,7 @@ export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: {
   }
 
   if (resposta.ok) {
-    return { ok: true, dados: corpo as T };
+    return { ok: true, dados: corpo as T, etag: resposta.headers.get('ETag') ?? undefined };
   }
 
   const problema = corpo as Partial<Problema> | null;
@@ -51,6 +52,7 @@ export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: {
       title: problema?.title ?? SEM_RESPOSTA,
       status: resposta.status,
       correlationId: problema?.correlationId,
+      detail: problema?.detail,
       errors: problema?.errors,
     },
   };
