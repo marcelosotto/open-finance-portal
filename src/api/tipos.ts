@@ -98,7 +98,13 @@ export interface SaudeDoColetor {
   atualizadoEm?: string;
   transmissoras: TransmissoraNaSaude[];
   captura?: { chamadasPorResultado?: Record<string, number> };
-  envio?: { bufferTamanho?: number; bufferIdadeMaisAntigoSegundos?: number };
+  envio?: {
+    aceitesPorDestino?: Record<string, number>;
+    recusasPorDestino?: Record<string, number>;
+    descartesPorMotivo?: Record<string, number>;
+    bufferTamanho?: number;
+    bufferIdadeMaisAntigoSegundos?: number;
+  };
   baseDeTransacoes?: { gravadosUltimaHora?: number; falhasUltimaHora?: number };
   instancias?: { ativas?: number; paradas?: number };
   alertasAbertos?: { nivel: string; tipo: string; abertoEm: string; banco: string | null; detalhe: string }[];

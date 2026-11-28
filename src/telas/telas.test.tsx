@@ -205,7 +205,8 @@ describe('telas da coleta (história 4)', () => {
         motivo: 'Banco Lento com 2h de atraso',
         atualizadoEm: '2026-11-27T13:42:30.000Z',
         transmissoras: [{ nome: 'Banco Lento', cor: 'amarelo', vencidos: 840, atrasoMinutos: 120, coletasUltimaHora: 210, respostas529: 12, taxaDeErro: 0.079 }],
-        envio: { bufferTamanho: 3, bufferIdadeMaisAntigoSegundos: 9 },
+        captura: { chamadasPorResultado: { sucesso: 120, erro: 4 } },
+        envio: { aceitesPorDestino: { mqd: 50 }, recusasPorDestino: {}, descartesPorMotivo: { duplicado: 2 }, bufferTamanho: 3, bufferIdadeMaisAntigoSegundos: 9 },
         baseDeTransacoes: { gravadosUltimaHora: 10, falhasUltimaHora: 0 },
         instancias: { ativas: 3, paradas: 0 },
         alertasAbertos: [
@@ -231,7 +232,41 @@ describe('telas da coleta (história 4)', () => {
     expect(within(tabela).getByText('7,9%')).toBeInTheDocument();
     expect(screen.getByText(/Instâncias: 3 ativas/)).toBeInTheDocument();
     expect(screen.getByText(/Banco Lento: Atraso acima do limite/)).toBeInTheDocument();
-    expect(screen.getByText(/Coletor: Fluxos em quarentena/)).toBeInTheDocument();
+    expect(screen.getByText('! Coletor: Fluxos em quarentena (e mais 2)')).toBeInTheDocument();
+    expect(screen.getByText(/chamadas por resultado: sucesso 120 · erro 4/)).toBeInTheDocument();
+    expect(screen.getByText(/aceites por destino: mqd 50 · recusas por destino: nenhum/)).toBeInTheDocument();
+    expect(screen.getByText(/descartes por motivo: duplicado 2/)).toBeInTheDocument();
+    expect(screen.getByText(/Buffer da coleta: 3 itens/)).toBeInTheDocument();
+  });
+
+  it('T31 filtra por transmissora e família e carrega mais fluxos', async () => {
+    const fluxo = (id: string) => ({ fluxoId: id, transmissora: 'Banco Alfa', consentId: `urn:${id}`, resourceId: 'r', familia: 'cartao', estado: 'em_quarentena', falhasSeguidas: 1, ultimoDesfecho: '504', ultimoCodigoDeErro: null, ultimaColetaEm: null });
+    const alfa = '5a17c312-66de-4249-a161-e8939fa6b129';
+    const pedidos = bffFalso({
+      ...rotas,
+      'GET /v1/configuracao/itens?modulo=coletor': { corpo: { itens: [{ chave: `coletor.transmissoras.${alfa}`, nome: 'Banco Alfa', versao: null, valor: { ativa: true } }] } },
+      'GET /v1/coletor/fluxos?estado=em_quarentena': { corpo: { itens: [fluxo('f1')], proximoCursor: 'c2' } },
+      'GET /v1/coletor/fluxos?estado=em_quarentena&cursor=c2': { corpo: { itens: [fluxo('f2')], proximoCursor: 'c3' } },
+      'GET /v1/coletor/fluxos?estado=em_quarentena&cursor=c3': { status: 503, corpo: { title: 'O Coletor não respondeu.', status: 503 } },
+      [`GET /v1/coletor/fluxos?estado=em_quarentena&transmissora=${alfa}`]: { corpo: { itens: [fluxo('f3')] } },
+      [`GET /v1/coletor/fluxos?estado=em_quarentena&transmissora=${alfa}&familia=cartao`]: { corpo: { itens: [] } },
+    });
+    render(<App />);
+    const u = usuario();
+    await u.click(await screen.findByText('Fluxos com atenção'));
+    expect(await screen.findByText('urn:f1')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Mais fluxos' }));
+    expect(await screen.findByText('urn:f2')).toBeInTheDocument();
+    expect(screen.getByText('urn:f1')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Mais fluxos' }));
+    expect(await screen.findByText('O Coletor não respondeu.')).toBeInTheDocument();
+    await u.selectOptions(screen.getByLabelText('Transmissora'), alfa);
+    expect(await screen.findByText('urn:f3')).toBeInTheDocument();
+    expect(screen.queryByText('urn:f2')).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Mais fluxos' })).toBeNull();
+    await u.selectOptions(screen.getByLabelText('Família'), 'cartao');
+    expect(await screen.findByText('Nenhum fluxo em quarentena.')).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url.endsWith('&familia=cartao'))).toBe(true);
   });
 
   it('T31 vazio e com itens', async () => {

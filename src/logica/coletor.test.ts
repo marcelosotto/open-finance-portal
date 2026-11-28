@@ -1,4 +1,9 @@
 import {
+  FAMILIAS,
+  alertaPrincipal,
+  caminhoDosFluxos,
+  contagens,
+  diferencas,
   abreviar,
   converter,
   fluxo,
@@ -70,5 +75,41 @@ describe('itens do Coletor (T32, T33)', () => {
     expect(abreviar('curto')).toBe('curto');
     expect(organisationIdValido('5a17c312-66de-4249-a161-e8939fa6b129')).toBe(true);
     expect(organisationIdValido('5a17c312')).toBe(false);
+  });
+});
+
+describe('telas do Coletor (T30, T31, T32)', () => {
+  it('caminho dos fluxos com filtros e página', () => {
+    expect(FAMILIAS).toHaveLength(4);
+    expect(caminhoDosFluxos('bloqueado', { transmissora: '', familia: '' })).toBe('/v1/coletor/fluxos?estado=bloqueado');
+    expect(caminhoDosFluxos('em_quarentena', { transmissora: 'a b', familia: 'cartao' }, 'c=1')).toBe(
+      '/v1/coletor/fluxos?estado=em_quarentena&transmissora=a%20b&familia=cartao&cursor=c%3D1',
+    );
+  });
+
+  it('contagens', () => {
+    expect(contagens({ ok: 10, erro: 2 })).toBe('ok 10 · erro 2');
+    expect(contagens({})).toBe('nenhum');
+    expect(contagens(undefined)).toBe('nenhum');
+  });
+
+  it('alerta principal', () => {
+    expect(alertaPrincipal([])).toBeNull();
+    expect(alertaPrincipal(undefined)).toBeNull();
+    expect(alertaPrincipal([{ nivel: 'informativo', banco: null, detalhe: 'buffer cheio' }])).toBe('Coletor: buffer cheio');
+    expect(
+      alertaPrincipal([
+        { nivel: 'informativo', banco: null, detalhe: 'x' },
+        { nivel: 'amarelo', banco: 'Banco Gama', detalhe: 'lento' },
+        { nivel: 'vermelho', banco: 'Banco Lento', detalhe: 'atraso de 2 h' },
+      ]),
+    ).toBe('Banco Lento: atraso de 2 h (e mais 2)');
+  });
+
+  it('diferenças entre o atual e o rascunho', () => {
+    expect(diferencas({ a: 1, b: true, c: [] }, { a: 2, b: true, d: 'x' })).toEqual([
+      { campo: 'a', antes: '1', depois: '2' },
+      { campo: 'd', antes: '—', depois: 'x' },
+    ]);
   });
 });

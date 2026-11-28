@@ -69,6 +69,11 @@ function coletor(extra: Record<string, unknown> = {}) {
       ativa = valor.ativa ?? ativa;
       return { corpo: { chave: `coletor.transmissoras.${ALFA}`, versao: '"2"', auditoriaId: 'a3' } };
     },
+    'GET /v1/configuracao/auditoria?chave=coletor.cota&limite=20': {
+      corpo: { itens: [{ id: 'h1', em: '2026-11-28T13:00:00.000Z', usuario: 'caio.teste', motivo: 'mais folga para a coleta', resultado: 'aplicada' }, { id: 'h2', em: '2026-11-28T12:00:00.000Z', usuario: 'livia.teste', motivo: 'teste recusado', resultado: 'recusada_pelo_modulo' }] },
+    },
+    'GET /v1/configuracao/auditoria?chave=coletor.filtro-mqd&limite=20': { corpo: { itens: [] } },
+    'GET /v1/configuracao/auditoria?chave=coletor.fluxos&limite=20': { status: 503, corpo: { title: 'A auditoria não respondeu.', status: 503 } },
     'POST /v1/configuracao/colecoes/coletor.transmissoras': { status: 201, corpo: { chave: 'coletor.transmissoras.x', versao: '"1"', auditoriaId: 'a4' } },
     ...extra,
   });
@@ -167,6 +172,40 @@ describe('T32 configuração do Coletor', () => {
   });
 });
 
+describe('T32 histórico e antes e depois', () => {
+  it('abre o histórico de cada seção', async () => {
+    coletor();
+    await entrar('engenharia', 'Configuração do Coletor');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Histórico de Cota da coleta' }));
+    const historico = await screen.findByRole('list', { name: 'Histórico de coletor.cota' });
+    expect(within(historico).getByText(/caio.teste · mais folga para a coleta · aplicada/)).toBeInTheDocument();
+    expect(within(historico).getByText(/livia.teste · teste recusado · recusada pelo módulo/)).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Histórico de Filtro do MQD na biblioteca' }));
+    expect(await screen.findByText('Nenhuma mudança pelo portal.')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Histórico de Fluxos da coleta' }));
+    expect(await screen.findByText('A auditoria não respondeu.')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Histórico de Cota da coleta' }));
+    expect(screen.queryByRole('list', { name: 'Histórico de coletor.cota' })).toBeNull();
+  });
+
+  it('mostra o antes e o depois antes de salvar', async () => {
+    coletor();
+    await entrar('configuracao', 'Configuração do Coletor');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Editar Cota da coleta' }));
+    const formulario = screen.getByRole('form', { name: 'Editar Cota da coleta' });
+    await u.click(within(formulario).getByRole('button', { name: 'Ver antes e depois' }));
+    expect(within(formulario).getByText('Nada mudou ainda.')).toBeInTheDocument();
+    const teto = within(formulario).getAllByRole('spinbutton')[0]!;
+    await u.clear(teto);
+    await u.type(teto, '25');
+    const tabela = within(formulario).getByRole('table', { name: 'Antes e depois' });
+    expect(within(tabela).getByText('20')).toBeInTheDocument();
+    expect(within(tabela).getByText('25')).toBeInTheDocument();
+  });
+});
+
 describe('T33 transmissoras', () => {
   it('lista, inativa e reativa com motivo', async () => {
     const pedidos = coletor();
@@ -231,6 +270,13 @@ describe('T33 transmissoras', () => {
     await entrar('engenharia', 'Instituições e endpoints');
     expect(await screen.findByRole('table', { name: 'Transmissoras' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Nova transmissora|Inativar/ })).not.toBeInTheDocument();
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'Ver Banco Alfa' }));
+    const painel = screen.getByRole('complementary', { name: 'Ver Banco Alfa' });
+    expect(within(painel).getByText(ALFA)).toBeInTheDocument();
+    expect(within(painel).getByText('ativa')).toBeInTheDocument();
+    await u.click(within(painel).getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
   });
 
   it('erro ao carregar', async () => {
