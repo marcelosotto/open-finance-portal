@@ -34,3 +34,24 @@ test('Engenharia vê as transmissoras sem mudar', async ({ page }) => {
   await expect(page.getByRole('table', { name: 'Transmissoras' })).toBeVisible();
   await expect(page.getByRole('button', { name: '+ Nova transmissora' })).toHaveCount(0);
 });
+
+test('@coletor Engenharia vê captura e envio, filtra fluxos e abre o histórico e a transmissora', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Perfil de teste').selectOption('engenharia');
+  const menu = page.getByRole('navigation', { name: 'Menu principal' });
+  await menu.getByRole('button', { name: 'Saúde' }).click();
+  await expect(page.getByText(/Captura: chamadas por resultado/)).toBeVisible();
+  await expect(page.getByText(/Envio: aceites por destino/)).toBeVisible();
+
+  await menu.getByRole('button', { name: 'Fluxos com atenção' }).click();
+  await page.getByLabel('Família').selectOption('emprestimo');
+  await expect(page.getByText('Nenhum fluxo em quarentena.').or(page.getByRole('table', { name: 'Fluxos' }))).toBeVisible();
+
+  await menu.getByRole('button', { name: 'Configuração do Coletor' }).click();
+  await page.getByRole('button', { name: 'Histórico de Cota da coleta' }).click();
+  await expect(page.getByRole('list', { name: 'Histórico de coletor.cota' }).or(page.getByText('Nenhuma mudança pelo portal.'))).toBeVisible();
+
+  await menu.getByRole('button', { name: 'Instituições e endpoints' }).click();
+  await page.getByRole('button', { name: 'Ver Banco Alfa' }).click();
+  await expect(page.getByRole('complementary', { name: 'Ver Banco Alfa' })).toContainText('5a17c312-66de-4249-a161-e8939fa6b129');
+});

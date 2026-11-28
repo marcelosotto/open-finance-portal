@@ -126,3 +126,57 @@ export function abreviar(id: string): string {
 export function organisationIdValido(id: string): boolean {
   return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id.trim());
 }
+
+/** As famílias da coleta ativa, com o código do Coletor por trás (T31). */
+export const FAMILIAS = [
+  { codigo: 'recursos', rotulo: 'Recursos' },
+  { codigo: 'contas', rotulo: 'Contas' },
+  { codigo: 'cartao', rotulo: 'Cartão de crédito' },
+  { codigo: 'emprestimo', rotulo: 'Empréstimos' },
+] as const;
+
+/** O caminho da lista de fluxos com os filtros e a página (T31); filtro vazio fica de fora. */
+export function caminhoDosFluxos(estado: string, filtros: { transmissora: string; familia: string }, cursor?: string | null): string {
+  const partes = [`estado=${encodeURIComponent(estado)}`];
+  if (filtros.transmissora) {
+    partes.push(`transmissora=${encodeURIComponent(filtros.transmissora)}`);
+  }
+  if (filtros.familia) {
+    partes.push(`familia=${encodeURIComponent(filtros.familia)}`);
+  }
+  if (cursor) {
+    partes.push(`cursor=${encodeURIComponent(cursor)}`);
+  }
+  return `/v1/coletor/fluxos?${partes.join('&')}`;
+}
+
+/** Uma contagem por chave em uma linha ("ok 10 · erro 2"), ou "nenhum". */
+export function contagens(mapa: Record<string, number> | null | undefined): string {
+  const pares = Object.entries(mapa ?? {});
+  return pares.length === 0 ? 'nenhum' : pares.map(([chave, n]) => `${chave} ${n}`).join(' · ');
+}
+
+interface AlertaDoColetor {
+  nivel: string;
+  banco: string | null;
+  detalhe: string;
+}
+
+/** O alerta mais grave para o topo da T30 ("Banco Lento: atraso de 2 h (e mais 1)"); nulo sem alerta. */
+export function alertaPrincipal(alertas: readonly AlertaDoColetor[] | null | undefined): string | null {
+  const lista = alertas ?? [];
+  if (lista.length === 0) {
+    return null;
+  }
+  const peso = (a: AlertaDoColetor) => (a.nivel === 'vermelho' ? 0 : a.nivel === 'amarelo' ? 1 : 2);
+  const primeiro = [...lista].sort((a, b) => peso(a) - peso(b))[0]!;
+  return `${primeiro.banco ?? 'Coletor'}: ${primeiro.detalhe}${lista.length > 1 ? ` (e mais ${lista.length - 1})` : ''}`;
+}
+
+/** O que muda entre o valor atual e o rascunho, campo a campo, para "Ver antes e depois" (T32). */
+export function diferencas(antes: Record<string, unknown>, depois: Record<string, unknown>): { campo: string; antes: string; depois: string }[] {
+  const campos = [...new Set([...Object.keys(antes), ...Object.keys(depois)])];
+  return campos
+    .map((campo) => ({ campo, antes: mostrar(antes[campo]), depois: mostrar(depois[campo]) }))
+    .filter((d) => d.antes !== d.depois);
+}

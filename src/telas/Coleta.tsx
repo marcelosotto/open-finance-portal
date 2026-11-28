@@ -5,6 +5,7 @@ import { Carregando, ProblemaNaTela, Semaforo, Topo, useBff } from '../component
 import { atraso, diaEHora, horaComSegundos, percentual } from '../logica/datas';
 import { conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
+import { FAMILIAS, PREFIXO_DA_TRANSMISSORA, alertaPrincipal, caminhoDosFluxos, contagens, transmissoras, type ItemDoColetor } from '../logica/coletor';
 import { alternar, fraseDaReativacao } from '../logica/reativacao';
 import { CampoDoMotivo, Recusa } from './Simulador';
 
@@ -16,9 +17,14 @@ export function SaudeDoColetor({ perfil }: { perfil: PerfilDeTeste }) {
       <Topo
         titulo="Coletor › Saúde"
         explicacao="Se o Coletor está capturando, coletando e enviando. Atualiza a cada 30 segundos."
-        extra={estado.tipo === 'pronto' && estado.dados.atualizadoEm && (
-          <span className="atualizado">atualizado às {horaComSegundos(estado.dados.atualizadoEm)}</span>
-        )}
+        extra={
+          estado.tipo === 'pronto' && (
+            <>
+              {alertaPrincipal(estado.dados.alertasAbertos) && <span className="alerta-principal">! {alertaPrincipal(estado.dados.alertasAbertos)}</span>}{' '}
+              {estado.dados.atualizadoEm && <span className="atualizado">atualizado às {horaComSegundos(estado.dados.atualizadoEm)}</span>}
+            </>
+          )
+        }
       />
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
@@ -65,7 +71,15 @@ export function SaudeDoColetor({ perfil }: { perfil: PerfilDeTeste }) {
           </table>
           <ul className="resumo-tecnico">
             <li>
-              Envio: buffer com {estado.dados.envio?.bufferTamanho ?? 0} itens, o mais antigo com {estado.dados.envio?.bufferIdadeMaisAntigoSegundos ?? 0} s
+              Captura: chamadas por resultado: {contagens(estado.dados.captura?.chamadasPorResultado)}. Registros por papel, URLs fora do catálogo e versões da
+              biblioteca: o Coletor ainda não informa.
+            </li>
+            <li>
+              Envio: aceites por destino: {contagens(estado.dados.envio?.aceitesPorDestino)} · recusas por destino: {contagens(estado.dados.envio?.recusasPorDestino)} ·
+              descartes por motivo: {contagens(estado.dados.envio?.descartesPorMotivo)}
+            </li>
+            <li>
+              Buffer da coleta: {estado.dados.envio?.bufferTamanho ?? 0} itens, o mais antigo com {estado.dados.envio?.bufferIdadeMaisAntigoSegundos ?? 0} s
             </li>
             <li>
               Base de transações: {estado.dados.baseDeTransacoes?.gravadosUltimaHora ?? 0} gravados e {estado.dados.baseDeTransacoes?.falhasUltimaHora ?? 0} falhas na última hora
@@ -109,7 +123,30 @@ interface ResultadoDaReativacao {
  */
 export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste; podeReativar?: boolean }) {
   const [aba, setAba] = useState<(typeof ABAS)[number]>(ABAS[0]);
-  const { estado, recarregar } = useBff<{ itens: Fluxo[] }>(perfil, `/v1/coletor/fluxos?estado=${aba.estado}`);
+  const [filtros, setFiltros] = useState({ transmissora: '', familia: '' });
+  const caminho = caminhoDosFluxos(aba.estado, filtros);
+  const { estado, recarregar } = useBff<{ itens: Fluxo[]; proximoCursor?: string | null }>(perfil, caminho);
+  const cadastro = useBff<{ itens: ItemDoColetor[] }>(perfil, '/v1/configuracao/itens?modulo=coletor');
+  const [mais, setMais] = useState<{ caminho: string; itens: Fluxo[]; cursor: string | null } | null>(null);
+  const [problemaDaLista, setProblemaDaLista] = useState<Problema | null>(null);
+  const extras = mais?.caminho === caminho ? mais : null;
+  const itens = estado.tipo === 'pronto' ? [...estado.dados.itens, ...(extras?.itens ?? [])] : [];
+  const proximo = extras ? extras.cursor : estado.tipo === 'pronto' ? (estado.dados.proximoCursor ?? null) : null;
+
+  const carregarMais = async () => {
+    const resposta = await pedir<{ itens: Fluxo[]; proximoCursor?: string | null }>(perfil, caminhoDosFluxos(aba.estado, filtros, proximo));
+    if (!resposta.ok) {
+      setProblemaDaLista(resposta.problema);
+      return;
+    }
+    setProblemaDaLista(null);
+    setMais({ caminho, itens: [...(extras?.itens ?? []), ...resposta.dados.itens], cursor: resposta.dados.proximoCursor ?? null });
+  };
+
+  const filtrar = (novos: { transmissora: string; familia: string }) => {
+    setFiltros(novos);
+    setSelecionados([]);
+  };
   const [selecionados, setSelecionados] = useState<string[]>([]);
   const [paraReativar, setParaReativar] = useState<string[] | null>(null);
   const [motivo, setMotivo] = useState('');
@@ -142,6 +179,7 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
     setResultados(resposta.dados.resultados);
     setParaReativar(null);
     setSelecionados([]);
+    setMais(null);
     await recarregar();
   };
 
@@ -154,6 +192,30 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
             {a.rotulo}
           </button>
         ))}
+      </div>
+      <div className="filtros">
+        <label className="campo">
+          Transmissora
+          <select value={filtros.transmissora} onChange={(e) => filtrar({ ...filtros, transmissora: e.target.value })}>
+            <option value="">Todas</option>
+            {(cadastro.estado.tipo === 'pronto' ? transmissoras(cadastro.estado.dados.itens) : []).map((t) => (
+              <option key={t.chave} value={t.chave.slice(PREFIXO_DA_TRANSMISSORA.length)}>
+                {t.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="campo">
+          Família
+          <select value={filtros.familia} onChange={(e) => filtrar({ ...filtros, familia: e.target.value })}>
+            <option value="">Todas</option>
+            {FAMILIAS.map((f) => (
+              <option key={f.codigo} value={f.codigo}>
+                {f.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {resultados && (
         <div className="aviso neutro" role="status" aria-label="Resultado da reativação">
@@ -169,8 +231,8 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
       )}
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && estado.dados.itens.length === 0 && <p className="vazio">{aba.vazio}</p>}
-      {estado.tipo === 'pronto' && estado.dados.itens.length > 0 && (
+      {estado.tipo === 'pronto' && itens.length === 0 && <p className="vazio">{aba.vazio}</p>}
+      {estado.tipo === 'pronto' && itens.length > 0 && (
         <>
           {podeReativar && (
             <div className="acoes">
@@ -194,7 +256,7 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
               </tr>
             </thead>
             <tbody>
-              {estado.dados.itens.map((f) => (
+              {itens.map((f) => (
                 <tr key={f.fluxoId}>
                   {podeReativar && (
                     <td>
@@ -224,6 +286,14 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
               ))}
             </tbody>
           </table>
+          {proximo && (
+            <div className="acoes">
+              <button type="button" onClick={() => void carregarMais()}>
+                Mais fluxos
+              </button>
+            </div>
+          )}
+          {problemaDaLista && <ProblemaNaTela problema={problemaDaLista} />}
         </>
       )}
       {paraReativar && (

@@ -3,6 +3,7 @@ import { pedir } from '../api/bff';
 import type { Problema } from '../api/tipos';
 import { Carregando, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
 import {
+  diferencas,
   METODOS,
   PREFIXO_DA_TRANSMISSORA,
   abreviar,
@@ -115,12 +116,71 @@ function valorParaMandar(valor: Record<string, unknown>): Record<string, unknown
   return ligados ? { ...valor, ligados: ligados.filter((f) => !f.desligado).map(({ desligado: _d, ...f }) => f) } : valor;
 }
 
+interface RegistroDoItem {
+  id: string;
+  em: string;
+  usuario: string;
+  motivo: string;
+  resultado: string;
+}
+
+/** O histórico do item: as mudanças registradas na auditoria do BFF, da mais nova para a mais velha (RN36). */
+function Historico({ perfil, chave }: { perfil: PerfilDeTeste; chave: string }) {
+  const { estado, recarregar } = useBff<{ itens: RegistroDoItem[] }>(perfil, `/v1/configuracao/auditoria?chave=${encodeURIComponent(chave)}&limite=20`);
+  if (estado.tipo === 'carregando') {
+    return <Carregando />;
+  }
+  if (estado.tipo === 'erro') {
+    return <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />;
+  }
+  return estado.dados.itens.length === 0 ? (
+    <p className="vazio">Nenhuma mudança pelo portal.</p>
+  ) : (
+    <ul className="historico" aria-label={`Histórico de ${chave}`}>
+      {estado.dados.itens.map((r) => (
+        <li key={r.id}>
+          {diaEHora(r.em)} · {r.usuario} · {r.motivo} · {r.resultado === 'aplicada' ? 'aplicada' : 'recusada pelo módulo'}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+/** "Ver antes e depois": o que muda, lado a lado, antes de salvar (T32). */
+function AntesEDepois({ antes, depois }: { antes: Record<string, unknown>; depois: Record<string, unknown> }) {
+  const lista = diferencas(antes, depois);
+  return lista.length === 0 ? (
+    <p className="vazio">Nada mudou ainda.</p>
+  ) : (
+    <table className="tabela" aria-label="Antes e depois">
+      <thead>
+        <tr>
+          <th>Item</th>
+          <th>Antes</th>
+          <th>Depois</th>
+        </tr>
+      </thead>
+      <tbody>
+        {lista.map((d) => (
+          <tr key={d.campo}>
+            <th scope="row">{rotulo(d.campo)}</th>
+            <td>{d.antes}</td>
+            <td>{d.depois}</td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
 /** Uma seção da T32: abre em leitura; "Editar" abre o formulário com motivo, "Cancelar" e "Salvar". */
 function Secao({ perfil, item, podeAlterar, recarregar }: { perfil: PerfilDeTeste; item: ItemDoColetor; podeAlterar: boolean; recarregar: () => Promise<void> }) {
   const [rascunho, setRascunho] = useState<Record<string, unknown> | null>(null);
   const [motivo, setMotivo] = useState('');
   const [problema, setProblema] = useState<Problema | null>(null);
   const [salvando, setSalvando] = useState(false);
+  const [verHistorico, setVerHistorico] = useState(false);
+  const [verDiferencas, setVerDiferencas] = useState(false);
   const valor = item.valor ?? {};
 
   const salvar = async () => {
@@ -158,19 +218,26 @@ function Secao({ perfil, item, podeAlterar, recarregar }: { perfil: PerfilDeTest
               ))}
             </tbody>
           </table>
-          {podeAlterar && (
-            <button
-              type="button"
-              aria-label={`Editar ${item.nome}`}
-              onClick={() => {
-                setRascunho(structuredClone(valor));
-                setMotivo('');
-                setProblema(null);
-              }}
-            >
-              Editar
+          <div className="acoes">
+            <button type="button" aria-label={`Histórico de ${item.nome}`} aria-expanded={verHistorico} onClick={() => setVerHistorico(!verHistorico)}>
+              Histórico
             </button>
-          )}
+            {podeAlterar && (
+              <button
+                type="button"
+                aria-label={`Editar ${item.nome}`}
+                onClick={() => {
+                  setRascunho(structuredClone(valor));
+                  setMotivo('');
+                  setProblema(null);
+                  setVerDiferencas(false);
+                }}
+              >
+                Editar
+              </button>
+            )}
+          </div>
+          {verHistorico && <Historico perfil={perfil} chave={item.chave} />}
         </>
       )}
       {rascunho && (
@@ -183,10 +250,14 @@ function Secao({ perfil, item, podeAlterar, recarregar }: { perfil: PerfilDeTest
             <button type="button" onClick={() => setRascunho(null)}>
               Cancelar
             </button>
+            <button type="button" aria-expanded={verDiferencas} onClick={() => setVerDiferencas(!verDiferencas)}>
+              Ver antes e depois
+            </button>
             <button type="button" disabled={conferirMotivo(motivo) !== null || salvando} onClick={() => void salvar()}>
               Salvar
             </button>
           </div>
+          {verDiferencas && <AntesEDepois antes={valor} depois={valorParaMandar(rascunho)} />}
           {problema && <Recusa problema={problema} />}
         </div>
       )}
@@ -211,7 +282,7 @@ export function ConfiguracaoDoColetor({ perfil, podeAlterar }: Props) {
   );
 }
 
-type Painel = { tipo: 'nova' } | { tipo: 'editar'; item: ItemDoColetor } | { tipo: 'situacao'; item: ItemDoColetor; ativa: boolean };
+type Painel = { tipo: 'nova' } | { tipo: 'ver'; item: ItemDoColetor } | { tipo: 'editar'; item: ItemDoColetor } | { tipo: 'situacao'; item: ItemDoColetor; ativa: boolean };
 
 /** T33 — Instituições e endpoints da coleta (C-08): lista, "+ Nova transmissora", Editar, Inativar e Reativar. */
 export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
@@ -249,7 +320,7 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
       });
       recusa = resposta.ok ? null : resposta.problema;
     } else {
-      const valor = painel!.tipo === 'editar' ? { nome: nome.trim() } : { ativa: painel!.ativa };
+      const valor = painel!.tipo === 'editar' ? { nome: nome.trim() } : { ativa: (painel as { ativa: boolean }).ativa };
       recusa = await salvarItem(perfil, painel!.item.chave, painel!.item.versao, valor, motivo);
     }
     setSalvando(false);
@@ -261,7 +332,7 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
     }
   };
 
-  const titulo = painel?.tipo === 'nova' ? 'Nova transmissora' : painel?.tipo === 'editar' ? `Editar ${painel.item.nome}` : painel ? `${painel.ativa ? 'Reativar' : 'Inativar'} ${painel.item.nome}` : '';
+  const titulo = painel?.tipo === 'ver' ? `Ver ${painel.item.nome}` : painel?.tipo === 'nova' ? 'Nova transmissora' : painel?.tipo === 'editar' ? `Editar ${painel.item.nome}` : painel ? `${painel.ativa ? 'Reativar' : 'Inativar'} ${painel.item.nome}` : '';
 
   return (
     <section>
@@ -291,7 +362,7 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
               <th>Instituição</th>
               <th>organisationId</th>
               <th>Situação</th>
-              {podeAlterar && <th>Ações</th>}
+              <th>Ações</th>
             </tr>
           </thead>
           <tbody>
@@ -303,6 +374,13 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
                   <th scope="row">{t.nome}</th>
                   <td title={id}>{abreviar(id)}</td>
                   <td>{ativa ? '✓ ativa' : '? inativa'}</td>
+                  {!podeAlterar && (
+                    <td>
+                      <button type="button" aria-label={`Ver ${t.nome}`} onClick={() => setPainel({ tipo: 'ver', item: t })}>
+                        Ver
+                      </button>
+                    </td>
+                  )}
                   {podeAlterar && (
                     <td>
                       <button type="button" aria-label={`Editar ${t.nome}`} onClick={() => abrir({ tipo: 'editar', item: t })}>
@@ -323,7 +401,25 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
           </tbody>
         </table>
       )}
-      {painel && (
+      {painel?.tipo === 'ver' && (
+        <aside className="formulario painel" aria-label={titulo}>
+          <h2>{titulo}</h2>
+          <dl>
+            <dt>Nome</dt>
+            <dd>{painel.item.nome}</dd>
+            <dt>organisationId</dt>
+            <dd>{painel.item.chave.slice(PREFIXO_DA_TRANSMISSORA.length)}</dd>
+            <dt>Situação</dt>
+            <dd>{painel.item.valor?.ativa === false ? 'inativa' : 'ativa'}</dd>
+          </dl>
+          <div className="acoes">
+            <button type="button" onClick={() => setPainel(null)}>
+              Fechar
+            </button>
+          </div>
+        </aside>
+      )}
+      {painel && painel.tipo !== 'ver' && (
         <aside className="formulario painel" aria-label={titulo}>
           <h2>{titulo}</h2>
           {painel.tipo === 'nova' && (
