@@ -9,6 +9,7 @@ import { Busca } from './telas/Busca';
 import { Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
 import { ConfiguracaoDoColetor, TransmissorasDoColetor } from './telas/ConfiguracaoDoColetor';
 import { Auditoria, BancosSimulados, CenariosDoSimulador, PerfisDoSimulador } from './telas/Simulador';
+import { ConsentimentosDoSimulador, MassaDoSimulador, ReceptorasDoSimulador } from './telas/SimuladorMassa';
 import { Situacao } from './telas/Situacao';
 
 const armazenamento = typeof window === 'undefined' ? undefined : window.localStorage;
@@ -85,6 +86,12 @@ function Tela({ codigo, perfil, eu, abrir }: { codigo: string; perfil: PerfilDeT
       return <PerfisDoSimulador perfil={perfil} />;
     case 'T42':
       return <CenariosDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} abrir={abrir} />;
+    case 'T43':
+      return <MassaDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
+    case 'T44':
+      return <ConsentimentosDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
+    case 'T45':
+      return <ReceptorasDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     case 'T53':
       return <Auditoria perfil={perfil} />;
     case 'T32':

@@ -1,0 +1,443 @@
+import { render, screen, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { App } from '../App';
+import { SITUACAO, bffFalso, type PedidoFeito } from '../testes/bffFalso';
+
+const eu = (perfil: string, acoes: string[]) => ({
+  usuario: { id: `${perfil}.teste`, nome: `${perfil}.teste` },
+  perfis: [perfil],
+  modoLocal: true,
+  menus: [
+    {
+      codigo: 'simulador',
+      nome: 'Simulador',
+      telas: [
+        { codigo: 'T43', nome: 'Massa de dados', acoes },
+        { codigo: 'T44', nome: 'Consentimentos do Simulador', acoes },
+        { codigo: 'T45', nome: 'Receptoras do Simulador', acoes },
+      ],
+    },
+  ],
+});
+
+const MASSA = {
+  resumo: { clientes: 300, consentimentos: 600, recursos: 900, lotes: 1 },
+  perfis: [{ nome: 'cliente-comum' }, { nome: 'sem-movimento' }],
+  distribuicoes: [{ nome: 'padrao', distribuicao: { bancos: { 'banco-alfa': 100 }, perfis: { 'cliente-comum': 100 } } }],
+  mundoVirtual: null,
+};
+
+const CONSENTIMENTOS = [
+  { consentId: 'urn:c1', banco: 'banco-alfa', estado: 'AUTHORISED', permissoes: ['ACCOUNTS_READ'], recursos: [{ resourceId: 'r1', estado: 'AVAILABLE' }] },
+  { consentId: 'urn:c2', banco: 'banco-alfa', estado: 'AWAITING_AUTHORISATION', permissoes: ['ACCOUNTS_READ'] },
+];
+
+function simulador(extra: Record<string, unknown> = {}) {
+  return bffFalso({
+    'GET /v1/eu': (p: PedidoFeito) => ({ corpo: p.cabecalhos['X-Perfil-Teste'] === 'engenharia' ? eu('engenharia', ['ver']) : eu('configuracao', ['ver', 'alterar']) }),
+    'GET /v1/situacao': { corpo: SITUACAO },
+    'GET /v1/simulador/massa': { corpo: MASSA },
+    'GET /v1/simulador/bancos': { corpo: { itens: [{ endereco: 'banco-alfa', nome: 'Banco Alfa', situacao: 'ativa' }, { endereco: 'banco-gama', nome: 'Banco Gama', situacao: 'ativa' }] } },
+    'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
+      const corpo = p.corpo as { documento?: string };
+      return corpo.documento
+        ? { corpo: { cliente: { documento: corpo.documento }, consentimentos: CONSENTIMENTOS } }
+        : { corpo: { clientes: [{ documento: '95000000080', tipo: 'PF', nome: '[HML] Elisa Prado', natureza: 'persistido', loteId: 'lote-0' }] } };
+    },
+    'POST /v1/simulador/massa/clientes': { status: 201, corpo: { cliente: { documento: '95000000999' } } },
+    'POST /v1/simulador/massa/clientes/produtos': { status: 201, corpo: {} },
+    'GET /v1/simulador/massa/lotes': { corpo: { itens: [{ id: 'lote-0', quantidade: 300, processados: 120, situacao: 'em_andamento', consentimentos: 240, data: '2026-11-28T10:00:00.000Z' }] } },
+    'POST /v1/simulador/massa/lotes': { status: 202, corpo: { id: 'lote-1' } },
+    'POST /v1/simulador/massa/lotes/lote-0/cancelamento': { status: 202, corpo: {} },
+    'PUT /v1/simulador/massa/distribuicoes/nova-dist': { corpo: {} },
+    'DELETE /v1/simulador/massa/distribuicoes/padrao': { corpo: {} },
+    'PUT /v1/simulador/massa/mundo-virtual': { corpo: { total: 500 } },
+    'GET /v1/simulador/massa/historico': { corpo: { itens: [{ data: '2026-11-28T10:00:00.000Z', autor: 'caio.teste', acao: 'ajuste-gravado', mudancas: [{ campo: 'ajuste', depois: 'r1:2026-11-01:0' }] }] } },
+    'POST /v1/simulador/massa/ajustes': { status: 201, corpo: {} },
+    'POST /v1/simulador/massa/limpezas': (p: PedidoFeito) => ({ corpo: { clientes: 300, consentimentos: 600, recursos: 900, lotes: 1, confirmar: (p.corpo as { confirmar: boolean }).confirmar } }),
+    'POST /v1/simulador/consentimentos/urn%3Ac1/revogacao': { corpo: {} },
+    'POST /v1/simulador/consentimentos/urn%3Ac2/alcada/aprovacao': { corpo: {} },
+    'POST /v1/simulador/consentimentos/opcoes': {
+      corpo: { grupos: [{ nome: 'contas-saldos', permissoes: ['ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ'] }], receptoras: [{ organisationId: 'hml-p-receptora-padrao', nome: 'Instituição A' }] },
+    },
+    'POST /v1/simulador/consentimentos': { status: 201, corpo: { consentId: 'urn:c3' } },
+    'PUT /v1/simulador/recursos/r1/estado': { corpo: {} },
+    'GET /v1/simulador/consentimentos/urn%3Ac1': { corpo: { ...CONSENTIMENTOS[0], recursos: [{ resourceId: 'r1', tipo: 'ACCOUNT', estado: 'AVAILABLE' }] } },
+    'GET /v1/simulador/receptoras': { corpo: { itens: [{ organisationId: 'hml-p-receptora-padrao', nome: 'Instituição A' }] } },
+    'POST /v1/simulador/receptoras': { status: 201, corpo: { organisationId: 'hml-p-app', nome: 'App de testes', usuario: 'teste-ab12', senha: 'teste-senha-cd34', credencialDeTeste: true } },
+    ...extra,
+  });
+}
+
+async function entrar(perfil: 'configuracao' | 'engenharia', tela: string) {
+  window.localStorage.setItem('portal.perfil', perfil);
+  render(<App />);
+  await userEvent.setup().click(await screen.findByText(tela));
+}
+
+const motivo = async (u: ReturnType<typeof userEvent.setup>, painel: HTMLElement, texto = 'massa para o teste de carga') =>
+  u.type(within(painel).getByLabelText('Motivo da mudança'), texto);
+
+describe('T43 massa de dados', () => {
+  it('resumo, clientes e cliente avulso com motivo', async () => {
+    const pedidos = simulador();
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    expect(await screen.findByLabelText('Resumo da massa')).toHaveTextContent('300 clientes');
+    expect(screen.getByLabelText('Resumo da massa')).toHaveTextContent('ainda não definido');
+    expect(await screen.findByRole('table', { name: 'Clientes fictícios' })).toHaveTextContent('95000000080');
+
+    await u.click(screen.getByRole('button', { name: '+ Cliente avulso' }));
+    const painel = screen.getByRole('complementary', { name: 'Novo cliente avulso' });
+    await u.selectOptions(within(painel).getByLabelText(/Tipo/), 'PJ');
+    await u.selectOptions(within(painel).getByLabelText(/Perfil de dados/), 'sem-movimento');
+    await motivo(u, painel);
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Cliente criado: documento 95000000999.')).toBeInTheDocument();
+    const criar = pedidos.find((p) => p.url === '/v1/simulador/massa/clientes')!;
+    expect(criar.corpo).toEqual({ tipo: 'PJ', bancos: ['banco-alfa'], perfil: 'sem-movimento' });
+    expect(criar.cabecalhos['X-Motivo']).toBe('massa%20para%20o%20teste%20de%20carga');
+
+    await u.click(screen.getByRole('button', { name: 'Adicionar produto a 95000000080' }));
+    const produto = screen.getByRole('complementary', { name: 'Adicionar produto a 95000000080' });
+    await u.selectOptions(within(produto).getByLabelText(/Produto/), 'cartoes');
+    await motivo(u, produto);
+    await u.click(within(produto).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Produto adicionado.')).toBeInTheDocument();
+    expect(pedidos.find((p) => p.url.endsWith('/produtos'))!.corpo).toEqual({ documento: '95000000080', banco: 'banco-alfa', produto: 'cartoes' });
+    await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
+  });
+
+  it('lotes: novo lote igual entre os bancos e cancelar', async () => {
+    const pedidos = simulador();
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('tab', { name: 'Lotes' }));
+    expect(await screen.findByRole('table', { name: 'Lotes' })).toHaveTextContent('Em andamento (120/300)');
+    await u.click(screen.getByRole('button', { name: '+ Novo lote' }));
+    const painel = screen.getByRole('complementary', { name: 'Novo lote' });
+    await u.clear(within(painel).getByLabelText(/Quantidade/));
+    await u.type(within(painel).getByLabelText(/Quantidade/), '50');
+    await u.type(within(painel).getByLabelText(/Semente/), '7');
+    await motivo(u, painel);
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText(/Lote lote-1 criado/)).toBeInTheDocument();
+    expect(pedidos.find((p) => p.url === '/v1/simulador/massa/lotes' && p.metodo === 'POST')!.corpo).toEqual({
+      quantidade: 50,
+      consentimentosPorCliente: 1,
+      semente: 7,
+      distribuicao: { bancos: { 'banco-alfa': 50, 'banco-gama': 50 }, perfis: { 'cliente-comum': 100 } },
+    });
+
+    await u.click(screen.getByRole('button', { name: '+ Novo lote' }));
+    const outro = screen.getByRole('complementary', { name: 'Novo lote' });
+    await u.selectOptions(within(outro).getByLabelText(/Distribuição/), 'padrao');
+    await motivo(u, outro);
+    await u.click(within(outro).getByRole('button', { name: 'Salvar' }));
+    await screen.findByText(/Lote lote-1 criado/);
+    expect(pedidos.filter((p) => p.url === '/v1/simulador/massa/lotes' && p.metodo === 'POST')[1]!.corpo).toMatchObject({ distribuicaoNome: 'padrao' });
+
+    await u.click(screen.getByRole('button', { name: 'Cancelar lote-0' }));
+    const cancelar = screen.getByRole('complementary', { name: 'Cancelar lote-0' });
+    await motivo(u, cancelar, 'lote grande demais');
+    await u.click(within(cancelar).getByRole('button', { name: 'Cancelar o lote' }));
+    expect(await screen.findByText('Lote lote-0 cancelado.')).toBeInTheDocument();
+  });
+
+  it('distribuições: nova com o total na hora e apagar', async () => {
+    const pedidos = simulador();
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('tab', { name: 'Distribuições' }));
+    expect(screen.getByRole('table', { name: 'Distribuições' })).toHaveTextContent('banco-alfa 100%');
+    await u.click(screen.getByRole('button', { name: '+ Nova distribuição' }));
+    const painel = screen.getByRole('complementary', { name: 'Nova distribuição' });
+    await u.type(within(painel).getByLabelText(/Nome/), 'nova-dist');
+    const alfa = within(painel).getByLabelText('banco-alfa');
+    await u.clear(alfa);
+    await u.type(alfa, '10');
+    expect(within(painel).getByText(/precisa fechar 100%/)).toBeInTheDocument();
+    await u.clear(alfa);
+    await u.type(alfa, '50');
+    await motivo(u, painel);
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Distribuição nova-dist salva.')).toBeInTheDocument();
+    expect(pedidos.find((p) => p.metodo === 'PUT')!.corpo).toEqual({ bancos: { 'banco-alfa': 50, 'banco-gama': 50 }, perfis: { 'cliente-comum': 50, 'sem-movimento': 50 } });
+
+    await u.click(await screen.findByRole('tab', { name: 'Distribuições' }));
+    await u.click(screen.getByRole('button', { name: 'Editar padrao' }));
+    expect(screen.getByRole('complementary', { name: 'Editar padrao' })).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Apagar padrao' }));
+    const apagar = screen.getByRole('complementary', { name: 'Apagar padrao' });
+    await motivo(u, apagar, 'distribuição antiga');
+    await u.click(within(apagar).getByRole('button', { name: 'Apagar' }));
+    expect(await screen.findByText('Distribuição padrao apagada.')).toBeInTheDocument();
+  });
+
+  it('mundo virtual, ajustes e limpeza com prévia', async () => {
+    const pedidos = simulador();
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('tab', { name: 'Mundo virtual' }));
+    expect(screen.getByText('O mundo virtual ainda não foi definido.')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Redefinir mundo virtual' }));
+    const mundo = screen.getByRole('complementary', { name: 'Redefinir mundo virtual' });
+    await motivo(u, mundo);
+    expect(within(mundo).getByRole('button', { name: 'Redefinir' })).toBeDisabled();
+    await u.type(within(mundo).getByLabelText(/Semente/), '3');
+    await u.click(within(mundo).getByLabelText(/Entendi/));
+    await u.click(within(mundo).getByRole('button', { name: 'Redefinir' }));
+    expect(await screen.findByText('Mundo virtual redefinido.')).toBeInTheDocument();
+    expect(pedidos.find((p) => p.url.endsWith('mundo-virtual'))!.corpo).toEqual({ total: 1000, distribuicaoNome: 'padrao', semente: 3, confirmar: true });
+
+    await u.click(await screen.findByRole('tab', { name: 'Ajustes' }));
+    expect(await screen.findByRole('table', { name: 'Ajustes' })).toHaveTextContent('r1:2026-11-01:0');
+    await u.click(screen.getByRole('button', { name: '+ Novo ajuste' }));
+    const ajuste = screen.getByRole('complementary', { name: 'Novo ajuste' });
+    await u.type(within(ajuste).getByLabelText(/resourceId/), 'r1');
+    await u.type(within(ajuste).getByLabelText(/Dia/), '2026-11-01');
+    await u.type(within(ajuste).getByLabelText(/Valor novo/), '12.5');
+    await motivo(u, ajuste);
+    await u.click(within(ajuste).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Ajuste gravado.')).toBeInTheDocument();
+    expect(pedidos.find((p) => p.url.endsWith('/ajustes'))!.corpo).toEqual({ tipo: 'transacao', recursoId: 'r1', dia: '2026-11-01', posicao: 0, valor: 12.5 });
+
+    await u.click(await screen.findByRole('tab', { name: 'Ajustes' }));
+    await u.click(screen.getByRole('button', { name: '+ Novo ajuste' }));
+    const doConsentimento = screen.getByRole('complementary', { name: 'Novo ajuste' });
+    await u.selectOptions(within(doConsentimento).getByLabelText(/Tipo de alvo/), 'consentimento');
+    await u.type(within(doConsentimento).getByLabelText(/consentId/), 'urn:c1');
+    await u.selectOptions(within(doConsentimento).getByLabelText(/Estado novo/), 'AUTHORISED');
+    await motivo(u, doConsentimento);
+    await u.click(within(doConsentimento).getByRole('button', { name: 'Salvar' }));
+    await screen.findByText('Ajuste gravado.');
+
+    await u.click(await screen.findByRole('tab', { name: 'Limpeza' }));
+    await u.type(screen.getByLabelText('Lote'), 'lote-0');
+    await u.click(screen.getByRole('button', { name: 'Ver o que será apagado' }));
+    const limpeza = await screen.findByRole('complementary', { name: 'Apagar a massa' });
+    expect(within(limpeza).getByLabelText('Prévia da limpeza')).toHaveTextContent('300 clientes');
+    await motivo(u, limpeza, 'limpar o lote de teste');
+    expect(within(limpeza).getByRole('button', { name: 'Apagar' })).toBeDisabled();
+    await u.click(within(limpeza).getByLabelText(/não pode ser desfeito/));
+    await u.click(within(limpeza).getByRole('button', { name: 'Apagar' }));
+    expect(await screen.findByText('Massa apagada.')).toBeInTheDocument();
+    const limpezas = pedidos.filter((p) => p.url.endsWith('/limpezas'));
+    expect(limpezas.map((p) => p.corpo)).toEqual([
+      { alvo: 'lote', id: 'lote-0', confirmar: false },
+      { alvo: 'lote', id: 'lote-0', confirmar: true },
+    ]);
+    expect(limpezas[0]!.cabecalhos['X-Motivo']).toBeUndefined();
+  });
+
+  it('limpeza de um banco e erro na prévia', async () => {
+    simulador({ 'POST /v1/simulador/massa/limpezas': { status: 409, corpo: { title: 'O Simulador não deixou: o item já existe ou o estado não permite.', status: 409, detail: 'há lote em andamento' } } });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('tab', { name: 'Limpeza' }));
+    await u.selectOptions(screen.getByLabelText('O que apagar'), 'instituicao');
+    await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
+    await u.click(screen.getByRole('button', { name: 'Ver o que será apagado' }));
+    expect(await screen.findByText('há lote em andamento')).toBeInTheDocument();
+    await u.selectOptions(screen.getByLabelText('O que apagar'), 'tudo');
+  });
+
+  it('Engenharia vê sem os botões de mudar', async () => {
+    simulador();
+    await entrar('engenharia', 'Massa de dados');
+    const u = userEvent.setup();
+    expect(await screen.findByRole('table', { name: 'Clientes fictícios' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Cliente avulso' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Lotes' }));
+    expect(await screen.findByRole('table', { name: 'Lotes' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Novo lote' })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Limpeza' }));
+    expect(screen.getByText('Só a Configuração limpa a massa.')).toBeInTheDocument();
+  });
+
+  it('vazios e erro', async () => {
+    simulador({
+      'POST /v1/simulador/massa/clientes/consultas': { corpo: { clientes: [] } },
+      'GET /v1/simulador/massa/lotes': { corpo: { itens: [] } },
+      'GET /v1/simulador/massa': { corpo: { ...MASSA, distribuicoes: [], mundoVirtual: { total: 10, semente: 1 } } },
+      'GET /v1/simulador/massa/historico': { corpo: { itens: [] } },
+    });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    expect(await screen.findByText('Ainda não há massa neste banco. Crie um lote ou um cliente avulso.')).toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Lotes' }));
+    expect(await screen.findByText('Nenhum lote ainda.')).toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Distribuições' }));
+    expect(screen.getByText('Nenhuma distribuição salva.')).toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Mundo virtual' }));
+    expect(screen.getByText('10 itens, semente 1.')).toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Ajustes' }));
+    expect(await screen.findByText('Nenhum ajuste feito.')).toBeInTheDocument();
+  });
+
+  it('mostra a recusa do Simulador com o painel aberto', async () => {
+    simulador({ 'POST /v1/simulador/massa/lotes': { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422, detail: 'quantidade acima do limite' } } });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('tab', { name: 'Lotes' }));
+    await u.click(await screen.findByRole('button', { name: '+ Novo lote' }));
+    const painel = screen.getByRole('complementary', { name: 'Novo lote' });
+    await motivo(u, painel);
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await within(painel).findByText('quantidade acima do limite')).toBeInTheDocument();
+    await u.click(within(painel).getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('complementary')).not.toBeInTheDocument();
+  });
+
+  it('erro ao carregar a massa e a lista', async () => {
+    simulador({ 'GET /v1/simulador/massa': { status: 503, corpo: { title: 'O Simulador não respondeu.', status: 503 } } });
+    await entrar('configuracao', 'Massa de dados');
+    expect(await screen.findByText('O Simulador não respondeu.')).toBeInTheDocument();
+  });
+
+  it('erro na lista de clientes', async () => {
+    simulador({ 'POST /v1/simulador/massa/clientes/consultas': { status: 503, corpo: { title: 'O Simulador não respondeu.', status: 503 } } });
+    await entrar('configuracao', 'Massa de dados');
+    expect(await screen.findByText('O Simulador não respondeu.')).toBeInTheDocument();
+  });
+});
+
+describe('T44 consentimentos do Simulador', () => {
+  it('lista os do cliente, revoga pelo banco e aprova a alçada', async () => {
+    const pedidos = simulador();
+    await entrar('configuracao', 'Consentimentos do Simulador');
+    const u = userEvent.setup();
+    await u.type(screen.getByLabelText('Documento do cliente fictício'), '95000000080');
+    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
+    expect(await screen.findByRole('table', { name: 'Consentimentos' })).toHaveTextContent('urn:c1');
+    expect(screen.queryByRole('button', { name: 'Revogar urn:c2' })).not.toBeInTheDocument();
+
+    await u.click(screen.getByRole('button', { name: 'Revogar urn:c1' }));
+    const revogar = screen.getByRole('complementary', { name: 'Revogar urn:c1' });
+    await u.selectOptions(within(revogar).getByLabelText('Quem revoga'), 'banco');
+    await motivo(u, revogar, 'suspeita de fraude no teste');
+    await u.click(within(revogar).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Consentimento mudado.')).toBeInTheDocument();
+    expect(pedidos.find((p) => p.url.endsWith('/revogacao'))!.corpo).toEqual({ motivo: 'fraude' });
+
+    await u.click(screen.getByRole('button', { name: 'Aprovar alçada urn:c2' }));
+    const aprovar = screen.getByRole('complementary', { name: 'Aprovar alçada de urn:c2' });
+    await motivo(u, aprovar, 'titular aprovou no teste');
+    await u.click(within(aprovar).getByRole('button', { name: 'Salvar' }));
+    await screen.findByText('Consentimento mudado.');
+    expect(pedidos.some((p) => p.url.endsWith('/alcada/aprovacao'))).toBe(true);
+    await u.click(screen.getByRole('button', { name: 'Recusar alçada urn:c2' }));
+    expect(screen.getByRole('complementary', { name: 'Recusar alçada de urn:c2' })).toBeInTheDocument();
+  });
+
+  it('novo consentimento com as opções do banco e estado dos recursos', async () => {
+    const pedidos = simulador();
+    await entrar('configuracao', 'Consentimentos do Simulador');
+    const u = userEvent.setup();
+    await u.type(screen.getByLabelText('Documento do cliente fictício'), '95000000080');
+    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
+    await u.click(await screen.findByRole('button', { name: '+ Novo consentimento' }));
+    const novo = screen.getByRole('complementary', { name: 'Novo consentimento' });
+    await u.selectOptions(within(novo).getByLabelText(/Banco/), 'banco-alfa');
+    await u.click(await within(novo).findByLabelText('contas-saldos'));
+    await u.click(within(novo).getByLabelText('contas-saldos'));
+    await u.click(within(novo).getByLabelText('contas-saldos'));
+    await u.selectOptions(within(novo).getByLabelText('Prazo'), '6');
+    await motivo(u, novo, 'consentimento de teste novo');
+    await u.click(within(novo).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Consentimento criado: urn:c3.')).toBeInTheDocument();
+    expect(pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!.corpo).toEqual({
+      cliente: '95000000080',
+      banco: 'banco-alfa',
+      receptora: 'hml-p-receptora-padrao',
+      permissoes: ['ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ'],
+      prazoMeses: 6,
+    });
+
+    await u.click(screen.getByRole('button', { name: 'Recursos de urn:c1' }));
+    await u.selectOptions(screen.getByLabelText('Estado de r1'), 'UNAVAILABLE');
+    const mudar = screen.getByRole('complementary', { name: 'Mudar o estado dos recursos' });
+    await motivo(u, mudar, 'recurso fora do ar no teste');
+    await u.click(within(mudar).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Estado dos recursos mudado.')).toBeInTheDocument();
+    expect(pedidos.find((p) => p.url === '/v1/simulador/recursos/r1/estado')!.corpo).toEqual({ estado: 'UNAVAILABLE' });
+
+    await u.click(screen.getByRole('button', { name: 'Recursos de urn:c2' }));
+    expect(screen.getByText('Sem recursos neste consentimento.')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Fechar' }));
+  });
+
+  it('cliente sem consentimento, erro do recurso e Engenharia só vê', async () => {
+    simulador({
+      'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) =>
+        (p.corpo as { documento: string }).documento === 'vazio'
+          ? { corpo: { cliente: { documento: 'vazio' }, consentimentos: [] } }
+          : { status: 404, corpo: { title: 'Não encontramos este item.', status: 404 } },
+    });
+    await entrar('engenharia', 'Consentimentos do Simulador');
+    const u = userEvent.setup();
+    await u.type(screen.getByLabelText('Documento do cliente fictício'), 'vazio');
+    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
+    expect(await screen.findByText('Este cliente ainda não tem consentimento.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Novo consentimento' })).not.toBeInTheDocument();
+    await u.clear(screen.getByLabelText('Documento do cliente fictício'));
+    await u.type(screen.getByLabelText('Documento do cliente fictício'), 'outro');
+    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
+    expect(await screen.findByText('Não encontramos este item.')).toBeInTheDocument();
+  });
+
+  it('erro ao mudar o recurso', async () => {
+    simulador({ 'PUT /v1/simulador/recursos/r1/estado': { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422 } } });
+    await entrar('configuracao', 'Consentimentos do Simulador');
+    const u = userEvent.setup();
+    await u.type(screen.getByLabelText('Documento do cliente fictício'), '95000000080');
+    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
+    await u.click(await screen.findByRole('button', { name: 'Recursos de urn:c1' }));
+    await u.selectOptions(screen.getByLabelText('Estado de r1'), 'UNAVAILABLE');
+    const mudar = screen.getByRole('complementary', { name: 'Mudar o estado dos recursos' });
+    await motivo(u, mudar, 'recurso fora do ar no teste');
+    await u.click(within(mudar).getByRole('button', { name: 'Salvar' }));
+    expect(await within(mudar).findByText('O Simulador recusou o pedido.')).toBeInTheDocument();
+  });
+});
+
+describe('T45 receptoras do Simulador', () => {
+  it('cadastra e mostra as credenciais uma vez, até "Já copiei"', async () => {
+    const pedidos = simulador();
+    await entrar('configuracao', 'Receptoras do Simulador');
+    const u = userEvent.setup();
+    const tabela = await screen.findByRole('table', { name: 'Receptoras' });
+    expect(within(tabela).getByText('✓ padrão')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: '+ Nova receptora' }));
+    const painel = screen.getByRole('complementary', { name: 'Nova receptora' });
+    await u.type(within(painel).getByLabelText(/Nome/), 'App de testes');
+    await motivo(u, painel, 'app novo de homologação');
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    const faixa = await screen.findByRole('alert', { name: 'Credenciais de teste' });
+    expect(faixa).toHaveTextContent('Usuário teste-ab12 · Senha teste-senha-cd34');
+    expect(pedidos.find((p) => p.metodo === 'POST')!.corpo).toEqual({ nome: 'App de testes' });
+    await u.click(within(faixa).getByRole('button', { name: 'Já copiei' }));
+    expect(screen.queryByRole('alert', { name: 'Credenciais de teste' })).not.toBeInTheDocument();
+  });
+
+  it('erro, recusa e Engenharia sem o botão', async () => {
+    simulador({
+      'POST /v1/simulador/receptoras': { status: 409, corpo: { title: 'O Simulador não deixou: o item já existe ou o estado não permite.', status: 409 } },
+    });
+    await entrar('configuracao', 'Receptoras do Simulador');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: '+ Nova receptora' }));
+    const painel = screen.getByRole('complementary', { name: 'Nova receptora' });
+    await u.type(within(painel).getByLabelText(/Nome/), 'Repetida');
+    await motivo(u, painel, 'teste de receptora repetida');
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await within(painel).findByText(/O Simulador não deixou/)).toBeInTheDocument();
+  });
+
+  it('Engenharia vê a lista sem o botão e erro ao carregar', async () => {
+    simulador({ 'GET /v1/simulador/receptoras': { status: 503, corpo: { title: 'O Simulador não respondeu.', status: 503 } } });
+    await entrar('engenharia', 'Receptoras do Simulador');
+    expect(await screen.findByText('O Simulador não respondeu.')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '+ Nova receptora' })).not.toBeInTheDocument();
+  });
+});
