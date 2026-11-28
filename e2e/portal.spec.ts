@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
-// Contra o compose do back-office (BFF, Simulador e dublês). Os dados vêm dos arquivos de resposta dos dublês.
+// Contra o compose do back-office. Os testes @dubles dependem dos arquivos de resposta dos dublês (perfil "dubles").
 
 async function entrarComo(page: Page, perfil: 'atendimento' | 'engenharia' | 'configuracao') {
   await page.goto('/');
@@ -10,7 +10,7 @@ async function entrarComo(page: Page, perfil: 'atendimento' | 'engenharia' | 'co
 
 const menu = (page: Page) => page.getByRole('navigation', { name: 'Menu principal' });
 
-test('Atendimento vê a situação da plataforma sem o detalhe técnico', async ({ page }) => {
+test('Atendimento vê a situação da plataforma sem o detalhe técnico @dubles', async ({ page }) => {
   await entrarComo(page, 'atendimento');
   await expect(page.getByRole('article', { name: 'Coleta' })).toBeVisible();
   await expect(page.getByRole('article', { name: 'Simulador' })).toContainText('Os bancos simulados estão respondendo.');
@@ -37,7 +37,7 @@ test('Atendimento busca o cliente por CPF e vê o caso em frases', async ({ page
   expect(page.url()).not.toContain('123');
 });
 
-test('Engenharia abre a saúde do Coletor e os fluxos', async ({ page }) => {
+test('Engenharia abre a saúde do Coletor e os fluxos @dubles', async ({ page }) => {
   await entrarComo(page, 'engenharia');
   await page.getByRole('button', { name: 'Ver detalhe técnico' }).click();
   const tabela = page.getByRole('table', { name: 'Transmissoras' });
@@ -50,11 +50,9 @@ test('Engenharia abre a saúde do Coletor e os fluxos', async ({ page }) => {
   await expect(page.getByRole('tab', { name: 'Bloqueados' })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('Configuração não vê o Atendimento e a configuração do Coletor ainda não está disponível', async ({ page }) => {
+test('Configuração não vê o Atendimento e o perfil fica depois de recarregar', async ({ page }) => {
   await entrarComo(page, 'configuracao');
   await expect(menu(page).getByRole('button', { name: 'Busca do cliente' })).toHaveCount(0);
-  await menu(page).getByRole('button', { name: 'Configuração do Coletor' }).click();
-  await expect(page.getByText('Esta tela ainda não está disponível.')).toBeVisible();
   await page.reload();
   await expect(page.getByLabel('Perfil de teste')).toHaveValue('configuracao');
 });
