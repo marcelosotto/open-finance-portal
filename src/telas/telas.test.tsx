@@ -244,6 +244,61 @@ describe('telas da coleta (história 4)', () => {
     expect(await screen.findByText('urn:x:1')).toBeInTheDocument();
   });
 
+  it('T31 reativa por linha e em lote, com motivo, e mostra o resultado por fluxo', async () => {
+    const pedidos = bffFalso({
+      ...rotas,
+      'GET /v1/coletor/fluxos?estado=em_quarentena': {
+        corpo: {
+          itens: ['f1', 'f2'].map((fluxoId) => ({ fluxoId, transmissora: 'Banco Alfa', consentId: `urn:${fluxoId}`, resourceId: 'r1', familia: 'contas', estado: 'em_quarentena', falhasSeguidas: 3, ultimoDesfecho: '504', ultimoCodigoDeErro: null, ultimaColetaEm: null })),
+        },
+      },
+      'POST /v1/coletor/fluxos/reativacoes': (p) => ({
+        corpo: { resultados: (p.corpo as { fluxoIds: string[] }).fluxoIds.map((fluxoId, i) => ({ fluxoId, resultado: i === 0 ? 'reativado' : 'nao_estava_parado' })), auditoriaId: 'a1' },
+      }),
+    });
+    render(<App />);
+    const u = usuario();
+    await u.click(await screen.findByText('Fluxos com atenção'));
+    await screen.findByText('urn:f1');
+    expect(screen.getByRole('button', { name: 'Reativar selecionados (0)' })).toBeDisabled();
+    await u.click(screen.getByLabelText('Escolher f1'));
+    await u.click(screen.getByLabelText('Escolher f2'));
+    await u.click(screen.getByLabelText('Escolher f2'));
+    await u.click(screen.getByLabelText('Escolher f2'));
+    await u.click(screen.getByRole('button', { name: 'Reativar selecionados (2)' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Reativar fluxos' });
+    expect(within(dialogo).getByText('Reativar 2 fluxos')).toBeInTheDocument();
+    await u.type(within(dialogo).getByLabelText('Motivo da mudança'), 'banco confirmou a correção');
+    await u.click(within(dialogo).getByRole('button', { name: 'Reativar' }));
+    const resultado = await screen.findByRole('status', { name: 'Resultado da reativação' });
+    expect(within(resultado).getByText('f1: Reativado')).toBeInTheDocument();
+    expect(within(resultado).getByText('f2: Não estava parado')).toBeInTheDocument();
+    expect(pedidos.find((p) => p.metodo === 'POST')!.corpo).toEqual({ fluxoIds: ['f1', 'f2'], motivo: 'banco confirmou a correção' });
+
+    await u.click(screen.getByRole('button', { name: 'Reativar f1' }));
+    expect(screen.getByText('Reativar o fluxo')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Cancelar' }));
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    await u.click(screen.getByRole('tab', { name: 'Bloqueados' }));
+    expect(await screen.findByText('urn:x:1')).toBeInTheDocument();
+  });
+
+  it('T31 mostra a recusa do BFF com o diálogo aberto', async () => {
+    bffFalso({
+      ...rotas,
+      'GET /v1/coletor/fluxos?estado=em_quarentena': { corpo: { itens: [{ fluxoId: 'f1', transmissora: 'Banco Alfa', consentId: 'urn:f1', resourceId: 'r1', familia: 'contas', estado: 'em_quarentena', falhasSeguidas: 3, ultimoDesfecho: '504', ultimoCodigoDeErro: null, ultimaColetaEm: null }] } },
+      'POST /v1/coletor/fluxos/reativacoes': { status: 503, corpo: { title: 'O Coletor não respondeu.', status: 503 } },
+    });
+    render(<App />);
+    const u = usuario();
+    await u.click(await screen.findByText('Fluxos com atenção'));
+    await u.click(await screen.findByRole('button', { name: 'Reativar f1' }));
+    const dialogo = screen.getByRole('dialog', { name: 'Reativar fluxos' });
+    await u.type(within(dialogo).getByLabelText('Motivo da mudança'), 'banco confirmou a correção');
+    await u.click(within(dialogo).getByRole('button', { name: 'Reativar' }));
+    expect(await within(dialogo).findByText('O Coletor não respondeu.')).toBeInTheDocument();
+  });
+
   it('T33 vazio', async () => {
     bffFalso(rotas);
     render(<App />);
