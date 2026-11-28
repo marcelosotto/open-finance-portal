@@ -78,7 +78,7 @@ function Tela({ codigo, perfil, eu, abrir }: { codigo: string; perfil: PerfilDeT
     case 'T30':
       return <SaudeDoColetor perfil={perfil} />;
     case 'T31':
-      return <Fluxos perfil={perfil} />;
+      return <Fluxos perfil={perfil} podeReativar={acoesDaTela(codigo, eu.menus).includes('fazer')} />;
     case 'T40':
       return <BancosSimulados perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} abrir={abrir} />;
     case 'T41':
