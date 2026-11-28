@@ -219,8 +219,7 @@ describe('telas da coleta (história 4)', () => {
     'GET /v1/coletor/fluxos?estado=bloqueado': {
       corpo: { itens: [{ fluxoId: 'f1', transmissora: 'org', consentId: 'urn:x:1', resourceId: 'r1', familia: 'accounts', estado: 'bloqueado', falhasSeguidas: 2, ultimoDesfecho: '401', ultimoCodigoDeErro: null, ultimaColetaEm: null }] },
     },
-    'GET /v1/configuracao/itens/coletor.cota': { status: 501, corpo: { type: 'urn:backoffice:nao-implementada', title: 'Esta tela ainda não está disponível.', status: 501 } },
-    'GET /v1/configuracao/itens': { corpo: { itens: [] } },
+    'GET /v1/configuracao/itens?modulo=coletor': { corpo: { itens: [] } },
   };
 
   it('T30 mostra a tabela, o resumo e os alertas', async () => {
@@ -245,14 +244,12 @@ describe('telas da coleta (história 4)', () => {
     expect(await screen.findByText('urn:x:1')).toBeInTheDocument();
   });
 
-  it('T32 mostra o estado do BFF e T33 o vazio', async () => {
+  it('T33 vazio', async () => {
     bffFalso(rotas);
     render(<App />);
     const u = usuario();
-    await u.click(await screen.findByText('Configuração do Coletor'));
-    expect(await screen.findByText('Esta tela ainda não está disponível.')).toBeInTheDocument();
-    await u.click(screen.getByText('Instituições e endpoints'));
-    await waitFor(() => expect(screen.getByText('Os itens desta tela chegam com a spec de configuração do BFF.')).toBeInTheDocument());
+    await u.click(await screen.findByText('Instituições e endpoints'));
+    await waitFor(() => expect(screen.getByText('Nenhuma transmissora cadastrada.')).toBeInTheDocument());
   });
 
   it('abre a tela do endereço ao recarregar', async () => {

@@ -41,7 +41,7 @@ async function mudarBanco(perfil: PerfilDeTeste, endereco: string, valor: Partia
 }
 
 /** O motivo da mudança, obrigatório (RN35); o "Salvar" só liga com ele. */
-function CampoDoMotivo({ motivo, mudar }: { motivo: string; mudar: (m: string) => void }) {
+export function CampoDoMotivo({ motivo, mudar }: { motivo: string; mudar: (m: string) => void }) {
   const erro = conferirMotivo(motivo);
   return (
     <>
@@ -71,11 +71,19 @@ function Aplicada({ abrir }: { abrir: (codigo: string) => void }) {
   );
 }
 
-function Recusa({ problema }: { problema: Problema }) {
+/** O erro embaixo do formulário, que continua aberto: a frase, a mensagem do módulo e os campos apontados. */
+export function Recusa({ problema }: { problema: Problema }) {
   return (
     <div className="aviso erro" role="alert">
       <p>{problema.title}</p>
       {problema.detail && <p>{problema.detail}</p>}
+      {(problema.errors ?? []).length > 0 && (
+        <ul>
+          {problema.errors!.map((e) => (
+            <li key={e.campo}>{e.mensagem}</li>
+          ))}
+        </ul>
+      )}
     </div>
   );
 }

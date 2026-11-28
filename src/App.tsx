@@ -6,7 +6,8 @@ import { Carregando, ProblemaNaTela } from './componentes/Basicos';
 import { TELAS_PRONTAS, acoesDaTela, nomeDaTela, telaInicial } from './logica/menus';
 import { guardarPerfil, perfilGuardado, type PerfilDeTeste } from './logica/perfis';
 import { Busca } from './telas/Busca';
-import { Fluxos, NaoDisponivel, SaudeDoColetor, TelaDoBff } from './telas/Coleta';
+import { Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
+import { ConfiguracaoDoColetor, TransmissorasDoColetor } from './telas/ConfiguracaoDoColetor';
 import { Auditoria, BancosSimulados, CenariosDoSimulador, PerfisDoSimulador } from './telas/Simulador';
 import { Situacao } from './telas/Situacao';
 
@@ -87,8 +88,8 @@ function Tela({ codigo, perfil, eu, abrir }: { codigo: string; perfil: PerfilDeT
     case 'T53':
       return <Auditoria perfil={perfil} />;
     case 'T32':
-      return <TelaDoBff perfil={perfil} titulo={nome} caminho="/v1/configuracao/itens/coletor.cota" explicacao="A cota da coleta, os filtros da biblioteca, as famílias e o semáforo do Coletor." />;
+      return <ConfiguracaoDoColetor perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     default:
-      return <TelaDoBff perfil={perfil} titulo={nome} caminho="/v1/configuracao/itens" explicacao="As instituições e os endpoints da coleta ativa: URL base, QCA, referência do certificado e situação." />;
+      return <TransmissorasDoColetor perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
   }
 }

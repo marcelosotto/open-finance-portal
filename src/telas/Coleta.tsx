@@ -143,19 +143,6 @@ export function Fluxos({ perfil }: { perfil: PerfilDeTeste }) {
   );
 }
 
-/** T32 e T33: chamam a rota do BFF e mostram o estado que vier (hoje, 501 até a spec de configuração). */
-export function TelaDoBff({ perfil, titulo, caminho, explicacao }: { perfil: PerfilDeTeste; titulo: string; caminho: string; explicacao: string }) {
-  const { estado, recarregar } = useBff<unknown>(perfil, caminho);
-  return (
-    <section>
-      <Topo titulo={titulo} explicacao={explicacao} />
-      {estado.tipo === 'carregando' && <Carregando />}
-      {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && <p className="vazio">Os itens desta tela chegam com a spec de configuração do BFF.</p>}
-    </section>
-  );
-}
-
 /** As telas que o BFF liberou e o portal ainda não desenha. */
 export function NaoDisponivel({ titulo }: { titulo: string }) {
   return (

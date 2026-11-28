@@ -1,0 +1,128 @@
+/** Os itens do Coletor no catálogo de configuração do BFF (T32, T33; spec 005 do BFF). */
+export interface ItemDoColetor {
+  chave: string;
+  nome: string | null;
+  versao: string | null;
+  valor: Record<string, unknown> | null;
+  ultimaMudanca?: { usuario: string; motivo: string; em: string } | null;
+}
+
+export const PREFIXO_DA_TRANSMISSORA = 'coletor.transmissoras.';
+
+/** As seções da T32, na ordem do BFF. */
+export function secoes(itens: readonly ItemDoColetor[]): ItemDoColetor[] {
+  return itens.filter((i) => i.chave.startsWith('coletor.') && !i.chave.startsWith(PREFIXO_DA_TRANSMISSORA));
+}
+
+/** As transmissoras da T33. */
+export function transmissoras(itens: readonly ItemDoColetor[]): ItemDoColetor[] {
+  return itens.filter((i) => i.chave.startsWith(PREFIXO_DA_TRANSMISSORA));
+}
+
+/** O rótulo de cada campo, com a regra que a tela mostra (T32). */
+const ROTULOS: Record<string, { rotulo: string; regra?: string }> = {
+  tetoDaColetaPct: { rotulo: 'Teto da coleta (% da cota mensal)', regra: '1% a 100%, menor que a parada' },
+  paradaPeloTotalPct: { rotulo: 'Parada pelo total (% da cota)', regra: '1% a 100%' },
+  metodos: { rotulo: 'Métodos', regra: 'Ao menos um' },
+  statusDe: { rotulo: 'Status de', regra: '100 a 599' },
+  statusAte: { rotulo: 'Status até', regra: '100 a 599' },
+  corpoNaoVazio: { rotulo: 'Só com corpo' },
+  soEndpointDoCatalogo: { rotulo: 'Só endpoint do catálogo' },
+  ligados: { rotulo: 'Fluxos ligados', regra: 'Vale em até 30 segundos' },
+  periodicidadeDeRecursos: { rotulo: 'Periodicidade da lista de recursos' },
+  versoesDesligadas: { rotulo: 'Versões desligadas' },
+  vermelhoAtrasoMinutos: { rotulo: 'Vermelho com atraso de (min)', regra: 'Maior que o amarelo' },
+  amareloAtrasoMinutos: { rotulo: 'Amarelo com atraso de (min)', regra: 'Menor que o vermelho' },
+  amareloTaxaDeErroPct: { rotulo: 'Amarelo com taxa de erro de (%)', regra: '0% a 100%' },
+  leaseSegundos: { rotulo: 'Lease (s)' },
+  tetoPorClaim: { rotulo: 'Teto por claim', regra: 'Ao menos 1' },
+  fracaoDoTpm: { rotulo: 'Fração do TPM', regra: 'Maior que 0, até 1' },
+  timeoutSegundos: { rotulo: 'Timeout (s)', regra: '1 a 15 (F07)' },
+  vermelho: { rotulo: 'Canais do vermelho' },
+  amarelo: { rotulo: 'Canais do amarelo' },
+  informativo: { rotulo: 'Canais do informativo' },
+};
+
+export function rotulo(campo: string): string {
+  return ROTULOS[campo]?.rotulo ?? campo;
+}
+
+export function regra(campo: string): string {
+  return ROTULOS[campo]?.regra ?? '';
+}
+
+/** Os métodos que o filtro do MQD aceita (contrato do Coletor). */
+export const METODOS = ['GET', 'POST', 'PUT', 'DELETE', 'PATCH'] as const;
+
+interface FluxoLigado {
+  familia: string;
+  fluxo: string;
+  periodicidade: string;
+}
+
+export function fluxo(f: FluxoLigado): string {
+  return `${f.familia} · ${f.fluxo} (${f.periodicidade})`;
+}
+
+/** O valor de um campo como a leitura mostra. */
+export function mostrar(valor: unknown): string {
+  if (valor === null || valor === undefined) {
+    return '—';
+  }
+  if (typeof valor === 'boolean') {
+    return valor ? 'Sim' : 'Não';
+  }
+  if (Array.isArray(valor)) {
+    return valor.length === 0 ? '—' : valor.map((v) => (typeof v === 'object' ? fluxo(v as FluxoLigado) : String(v))).join(', ');
+  }
+  return typeof valor === 'object' ? JSON.stringify(valor) : String(valor);
+}
+
+/** O tipo do campo no formulário (T32: número, caixas de marcar ou texto; nunca texto livre onde há lista). */
+export type TipoDeCampo = 'numero' | 'marcar' | 'metodos' | 'fluxos' | 'lista' | 'texto';
+
+export function tipoDoCampo(campo: string, valor: unknown): TipoDeCampo {
+  if (campo === 'metodos') {
+    return 'metodos';
+  }
+  if (campo === 'ligados') {
+    return 'fluxos';
+  }
+  if (typeof valor === 'number') {
+    return 'numero';
+  }
+  if (typeof valor === 'boolean') {
+    return 'marcar';
+  }
+  return Array.isArray(valor) ? 'lista' : 'texto';
+}
+
+/** O valor do formulário de volta ao tipo do Coletor: número, lista separada por vírgula ou texto. */
+export function converter(tipo: TipoDeCampo, texto: string): unknown {
+  if (tipo === 'numero') {
+    const numero = Number(texto.replace(',', '.'));
+    return texto.trim() === '' || Number.isNaN(numero) ? texto : numero;
+  }
+  if (tipo === 'lista') {
+    return texto
+      .split(',')
+      .map((t) => t.trim())
+      .filter((t) => t.length > 0);
+  }
+  return texto;
+}
+
+/** O texto do campo no formulário. */
+export function paraTexto(valor: unknown): string {
+  return Array.isArray(valor) ? valor.join(', ') : valor === null || valor === undefined ? '' : String(valor);
+}
+
+/** O organisationId abreviado da lista (T33). */
+export function abreviar(id: string): string {
+  return id.length > 13 ? `${id.slice(0, 8)}…${id.slice(-4)}` : id;
+}
+
+/** O organisationId do Diretório: 36 caracteres, no formato UUID. */
+export function organisationIdValido(id: string): boolean {
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id.trim());
+}
