@@ -8,7 +8,8 @@ import { guardarPerfil, perfilGuardado, type PerfilDeTeste } from './logica/perf
 import { Busca } from './telas/Busca';
 import { Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
 import { ConfiguracaoDoColetor, TransmissorasDoColetor } from './telas/ConfiguracaoDoColetor';
-import { Auditoria, BancosSimulados, CenariosDoSimulador, PerfisDoSimulador } from './telas/Simulador';
+import { Auditoria } from './telas/Simulador';
+import { BancosSimulados, CenariosDoSimulador, PerfisDoSimulador } from './telas/SimuladorCadastros';
 import { ConsentimentosDoSimulador, MassaDoSimulador, ReceptorasDoSimulador } from './telas/SimuladorMassa';
 import { Situacao } from './telas/Situacao';
 
@@ -81,11 +82,11 @@ function Tela({ codigo, perfil, eu, abrir }: { codigo: string; perfil: PerfilDeT
     case 'T31':
       return <Fluxos perfil={perfil} podeReativar={acoesDaTela(codigo, eu.menus).includes('fazer')} />;
     case 'T40':
-      return <BancosSimulados perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} abrir={abrir} />;
+      return <BancosSimulados perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     case 'T41':
-      return <PerfisDoSimulador perfil={perfil} />;
+      return <PerfisDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     case 'T42':
-      return <CenariosDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} abrir={abrir} />;
+      return <CenariosDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     case 'T43':
       return <MassaDoSimulador perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     case 'T44':

@@ -12,12 +12,12 @@ type Props = { perfil: PerfilDeTeste; podeAlterar: boolean };
 type Metodo = 'POST' | 'PUT' | 'DELETE';
 
 /** Uma escrita no Simulador pelo BFF, com o motivo em X-Motivo (RN35). Devolve o corpo ou o problema. */
-async function escrever<T>(perfil: PerfilDeTeste, metodo: Metodo, caminho: string, corpo: unknown, motivo: string) {
+export async function escrever<T>(perfil: PerfilDeTeste, metodo: Metodo, caminho: string, corpo: unknown, motivo: string) {
   return pedir<T>(perfil, caminho, { metodo, corpo, cabecalhos: { 'X-Motivo': cabecalhoDoMotivo(motivo) } });
 }
 
 /** O painel lateral do padrão de cadastro: os campos, o motivo, Cancelar e Salvar, e o erro embaixo. */
-function Painel({
+export function Painel({
   titulo,
   children,
   pronto,
@@ -64,7 +64,7 @@ function Painel({
   );
 }
 
-function Aviso({ texto }: { texto: string | null }) {
+export function Aviso({ texto }: { texto: string | null }) {
   return texto ? (
     <div className="aviso neutro" role="status">
       <p>{texto}</p>

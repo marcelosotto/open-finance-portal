@@ -81,3 +81,31 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .abas { display: flex; gap: 4px; margin: 12px 0; } .abas [aria-selected='true'] { border-color: var(--primaria); color: var(--primaria); }
 .carregando .esqueleto { height: 18px; background: var(--cinza-f); border-radius: 4px; margin: 10px 0; }
 .carregando .curto { width: 40%; }
+
+/* Cadastros do Simulador (T40 a T42) */
+.etiqueta {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 0 6px;
+  border-radius: 8px;
+  font-size: 12px;
+  background: var(--amarelo-f);
+  color: var(--amarelo);
+}
+button.perigo {
+  background: var(--vermelho);
+  border-color: var(--vermelho);
+  color: #fff;
+}
+input[role='switch'] {
+  width: 32px;
+  height: 18px;
+  accent-color: var(--verde);
+}
+details {
+  margin: 8px 0;
+}
+details summary {
+  cursor: pointer;
+  color: var(--primaria);
+}
