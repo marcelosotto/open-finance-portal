@@ -10,7 +10,7 @@ export type Resposta<T> = { ok: true; dados: T; etag?: string } | { ok: false; p
  * Pedido ao BFF, sempre pelo próprio endereço do portal (/v1), com o perfil fixo de teste (RN05, ADR-010).
  * Erro vira o problem+json do BFF; sem resposta, o estado comum de módulo indisponível.
  */
-export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: { metodo?: 'GET' | 'POST' | 'PUT'; corpo?: unknown; cabecalhos?: Record<string, string> } = {}): Promise<Resposta<T>> {
+export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: { metodo?: 'GET' | 'POST' | 'PUT' | 'DELETE'; corpo?: unknown; cabecalhos?: Record<string, string> } = {}): Promise<Resposta<T>> {
   const cabecalhos: Record<string, string> = {
     'X-Perfil-Teste': perfil.codigo,
     'X-Usuario-Teste': perfil.usuario,
