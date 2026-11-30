@@ -1099,9 +1099,10 @@ async function consentimentoCompleto(perfil: PerfilDeTeste, documento: string, b
 type Recurso = NonNullable<DetalheDoCliente['recursos']>[number];
 
 /**
- * "+ Novo consentimento": como no Open Finance, o consentimento nasce com os produtos que compartilha. O portal cria os
- * produtos escolhidos no banco e, em seguida, o consentimento só com eles (as contas e os cartões novos) e as permissões
- * que os cobrem. Se o consentimento falhar, os produtos já criados ficam guardados e o próximo Salvar só cria o consentimento.
+ * "+ Novo consentimento": como no Open Finance, o consentimento nasce com os produtos que compartilha. O produto é do
+ * cliente no banco: o que ele já tem é reaproveitado (dois consentimentos apontam para o mesmo recurso), e só o que falta
+ * é criado. Em seguida, o consentimento leva só esses produtos (as contas e os cartões escolhidos) e as permissões que os
+ * cobrem. Se o consentimento falhar, os produtos já criados ficam guardados e o próximo Salvar só cria o consentimento.
  */
 function NovoConsentimento({
   perfil,
@@ -1121,6 +1122,7 @@ function NovoConsentimento({
   const [banco, setBanco] = useState(bancoInicial);
   const [produtos, setProdutos] = useState<string[]>([]);
   const [novos, setNovos] = useState<Recurso[]>([]);
+  const [existentes, setExistentes] = useState<Recurso[]>([]);
   const [opcoes, setOpcoes] = useState<OpcoesDoConsentimento | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [grupos, setGrupos] = useState<string[]>([]);
@@ -1136,6 +1138,10 @@ function NovoConsentimento({
       setReceptora(r.ok ? (r.dados.receptoras[0]?.organisationId ?? '') : '');
       // Sem produto marcado ainda, só o cadastro; os grupos de cada produto entram quando ele é marcado.
       setGrupos(r.ok ? gruposDosProdutos(r.dados.grupos.map((g) => g.nome), []) : []);
+    });
+    setExistentes([]);
+    void pedir<DetalheDoCliente>(perfil, '/v1/simulador/massa/clientes/consultas', { metodo: 'POST', corpo: { documento } }).then((r) => {
+      if (vivo && r.ok) setExistentes((r.dados.recursos ?? []).filter((x) => x.banco === banco));
     });
     return () => {
       vivo = false;
@@ -1160,14 +1166,18 @@ function NovoConsentimento({
       fechar={fechar}
       salvar={async (motivo) => {
         let criados = novos;
+        let reaproveitados: Recurso[] = [];
         if (produtos.length > 0) {
           const antes = await recursosNoBanco();
           if (!antes.ok) return antes.problema;
           const ja = new Set(antes.recursos.map((r) => r.resourceId));
+          // O que o cliente já tem no banco entra no consentimento como está; só o que falta é criado.
+          reaproveitados = produtos.flatMap((codigo) => antes.recursos.filter((r) => r.produto === codigo).slice(0, 1));
+          const faltam = produtos.filter((codigo) => !reaproveitados.some((r) => r.produto === codigo));
           // O BFF recebe um produto por pedido: vão um a um, e o primeiro recusado para o resto.
           let recusa: Problema | null = null;
           const feitos: string[] = [];
-          for (const codigo of produtos) {
+          for (const codigo of faltam) {
             const r = await escrever(perfil, 'POST', '/v1/simulador/massa/clientes/produtos', { documento, banco, produto: codigo }, motivo);
             if (!r.ok) {
               recusa = r.problema;
@@ -1179,12 +1189,16 @@ function NovoConsentimento({
             const depois = await recursosNoBanco();
             if (!depois.ok) return depois.problema;
             criados = [...novos, ...depois.recursos.filter((r) => !ja.has(r.resourceId))];
-            setNovos(criados);
-            setProdutos(produtos.filter((p) => !feitos.includes(p)));
           }
-          if (recusa) return recusa;
+          if (recusa) {
+            // Os reaproveitados e os criados ficam guardados; o que foi recusado continua marcado.
+            setNovos([...criados, ...reaproveitados]);
+            setProdutos(faltam.filter((p) => !feitos.includes(p)));
+            return recusa;
+          }
         }
-        const ids = (tipo: string) => criados.filter((r) => r.tipo === tipo).map((r) => r.resourceId);
+        const doConsentimento = [...criados, ...reaproveitados];
+        const ids = (tipo: string) => doConsentimento.filter((r) => r.tipo === tipo).map((r) => r.resourceId);
         const contas = ids('ACCOUNT');
         const cartoes = ids('CREDIT_CARD_ACCOUNT');
         const r = await escrever<{ consentId?: string }>(
@@ -1194,14 +1208,18 @@ function NovoConsentimento({
           { cliente: documento, banco, receptora, permissoes, ...(contas.length ? { contas } : {}), ...(cartoes.length ? { cartoes } : {}), ...(prazo ? { prazoMeses: Number(prazo) } : {}) },
           motivo,
         );
-        if (!r.ok) return r.problema;
-        const quantos = criados.length === 1 ? '1 produto' : `${criados.length} produtos`;
-        criado(`Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}, com ${quantos}.`);
+        if (!r.ok) {
+          setNovos(doConsentimento);
+          setProdutos([]);
+          return r.problema;
+        }
+        const quantos = doConsentimento.length === 1 ? '1 produto' : `${doConsentimento.length} produtos`;
+        criado(`Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}, com ${quantos}${reaproveitados.length ? ` (${reaproveitados.length} que o cliente já tinha)` : ''}.`);
         return null;
       }}
     >
       <p>
-        Para o cliente {documento}. Os produtos marcados são criados no banco e entram só neste consentimento.
+        Para o cliente {documento}. O produto que o cliente já tem no banco é reaproveitado, sem duplicar; o que falta é criado.
       </p>
       <label className="campo">
         Banco *
@@ -1223,10 +1241,15 @@ function NovoConsentimento({
         <>
           {novos.length > 0 && (
             <p className="explicacao">
-              Já criados neste banco: {novos.map((r) => r.produto).join(', ')}. Eles entram no consentimento junto com os que você marcar.
+              Já separados para este consentimento: {novos.map((r) => r.produto).join(', ')}. Eles entram junto com os que você marcar.
             </p>
           )}
-          <Caixas legenda="Produtos *" catalogo={PRODUTOS} marcados={produtos} mudar={mudarProdutos} />
+          <Caixas
+            legenda="Produtos *"
+            catalogo={PRODUTOS.map((p) => ({ codigo: p.codigo, rotulo: existentes.some((r) => r.produto === p.codigo) ? `${p.rotulo} (já tem)` : p.rotulo }))}
+            marcados={produtos}
+            mudar={mudarProdutos}
+          />
           <label className="campo">
             Receptora *
             <select value={receptora} onChange={(e) => setReceptora(e.target.value)}>

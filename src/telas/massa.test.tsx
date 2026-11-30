@@ -243,7 +243,7 @@ describe('T43 massa de dados', () => {
     expect(within(novo).getByLabelText('contas-saldos')).not.toBeChecked();
     expect(within(novo).getByRole('button', { name: 'Criar consentimento' })).toBeDisabled();
     expect(within(novo).getByText('Marque ao menos um produto para criar o consentimento.')).toBeInTheDocument();
-    await u.click(within(novo).getByLabelText('Contas'));
+    await u.click(await within(novo).findByLabelText('Contas (já tem)'));
     await u.click(within(novo).getByLabelText('Cartão de crédito'));
     await u.click(within(novo).getByLabelText('Empréstimos'));
     await u.click(within(novo).getByLabelText('Empréstimos'));
@@ -251,18 +251,15 @@ describe('T43 massa de dados', () => {
     expect(within(novo).getByLabelText('cartoes-faturas')).toBeChecked();
     expect(within(novo).getByLabelText('operacoes-de-credito')).not.toBeChecked();
     await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
-    expect(await screen.findByText('Consentimento criado: urn:c3, com 2 produtos.')).toBeInTheDocument();
-    expect(pedidos.filter((p) => p.url.endsWith('/produtos')).map((p) => p.corpo)).toEqual([
-      { documento: '95000000080', banco: 'banco-gama', produto: 'contas' },
-      { documento: '95000000080', banco: 'banco-gama', produto: 'cartoes' },
-    ]);
+    expect(await screen.findByText('Consentimento criado: urn:c3, com 2 produtos (1 que o cliente já tinha).')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/produtos')).map((p) => p.corpo)).toEqual([{ documento: '95000000080', banco: 'banco-gama', produto: 'cartoes' }]);
     const enviado = pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!;
     expect(enviado.corpo).toEqual({
       cliente: '95000000080',
       banco: 'banco-gama',
       receptora: 'hml-p-receptora-padrao',
       permissoes: ['CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ', 'ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ', 'CREDIT_CARDS_ACCOUNTS_READ', 'CREDIT_CARDS_ACCOUNTS_BILLS_READ'],
-      contas: ['nova-contas'],
+      contas: ['velha'],
       cartoes: ['nova-cartoes'],
       prazoMeses: 12,
     });
@@ -298,7 +295,7 @@ describe('T43 massa de dados', () => {
     await u.click(within(novo).getByLabelText('Câmbio'));
     await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
     expect(await within(novo).findByText('o banco não oferece câmbio')).toBeInTheDocument();
-    expect(within(novo).getByText(/Já criados neste banco: contas/)).toBeInTheDocument();
+    expect(within(novo).getByText(/Já separados para este consentimento: contas/)).toBeInTheDocument();
     expect(within(novo).getByLabelText('Contas')).not.toBeChecked();
     expect(within(novo).getByLabelText('Câmbio')).toBeChecked();
     expect(within(novo).getByLabelText(/Banco/)).toBeDisabled();
