@@ -78,6 +78,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 /* O painel lateral (Ver, Novo, Alterar) abre por cima da tela, encostado à direita, com rolagem própria. */
 .formulario.painel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; width: min(600px, calc(100vw - 56px)); max-width: none; align-content: start; overflow-y: auto; overscroll-behavior: contain; border-radius: 0; border-width: 0 0 0 1px; padding: 20px 24px; box-shadow: -8px 0 24px rgba(22, 32, 46, 0.18); }
 .formulario.painel:focus { outline: none; }
+/* Os campos nunca passam da largura do painel, mesmo com uma opção ou um texto comprido. */
+.formulario.painel { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+.formulario.painel fieldset, .formulario.painel .campo { min-width: 0; }
+.formulario.painel input, .formulario.painel select, .formulario.painel textarea { max-width: 100%; min-width: 0; }
 .formulario.painel h2 { margin: 0; }
 .campo { display: grid; gap: 4px; }
 .campo input, .campo select { padding: 7px 9px; border: 1px solid var(--borda); border-radius: 4px; font: inherit; }
