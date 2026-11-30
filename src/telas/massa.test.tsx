@@ -165,6 +165,37 @@ describe('T43 massa de dados', () => {
     await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
   });
 
+  it('clientes: filtro por lote, sozinho e junto com o banco', async () => {
+    const pedidos = simulador({
+      'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
+        const corpo = p.corpo as { lote?: string; banco?: string };
+        if (corpo.lote === 'lote-0' && corpo.banco === 'banco-gama') return { corpo: { clientes: [], temMais: false } };
+        return {
+          corpo: {
+            clientes: [{ documento: corpo.lote ? '95000000123' : '95000000080', tipo: 'PF', nome: '[HML] Elisa Prado', natureza: 'persistido', loteId: corpo.lote ?? null }],
+            temMais: false,
+          },
+        };
+      },
+    });
+    await entrar('engenharia', 'Massa de dados');
+    const u = userEvent.setup();
+    expect(await screen.findByRole('table', { name: 'Clientes fictícios' })).toHaveTextContent('95000000080');
+    const lote = screen.getByLabelText('Lote');
+    expect(within(lote).getByRole('option', { name: /^lote-0 · 300 clientes/ })).toBeInTheDocument();
+
+    await u.selectOptions(lote, 'lote-0');
+    expect(await screen.findByText('95000000123')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).at(-1)!.corpo).toEqual({ lote: 'lote-0', inicio: 0, quantidade: 50 });
+
+    await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
+    expect(await screen.findByText('Este lote não tem clientes neste banco.')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).at(-1)!.corpo).toEqual({ banco: 'banco-gama', lote: 'lote-0', inicio: 0, quantidade: 50 });
+
+    await u.selectOptions(screen.getByLabelText('Lote'), '');
+    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).at(-1)!.corpo).toEqual({ banco: 'banco-gama', inicio: 0, quantidade: 50 });
+  });
+
   it('clientes: páginas, Ver agrupado por banco, e busca por documento', async () => {
     const pagina = (inicio: number) => ({
       clientes: [{ documento: `9500000${String(inicio).padStart(4, '0')}`, tipo: 'PF', nome: `[HML] Cliente ${inicio}`, natureza: 'persistido', loteId: 'lote-0' }],
