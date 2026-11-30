@@ -5,13 +5,14 @@ import { Carregando, PainelLateral, ProblemaNaTela, Semaforo, Topo, useBff } fro
 import { atraso, diaEHora, horaComSegundos, percentual } from '../logica/datas';
 import { conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
-import { FAMILIAS, PREFIXO_DA_TRANSMISSORA, alertaPrincipal, caminhoDosFluxos, contagens, transmissoras, type ItemDoColetor } from '../logica/coletor';
+import { FAMILIAS, PREFIXO_DA_TRANSMISSORA, alertaPrincipal, caminhoDosFluxos, contagens, fraseDaReleitura, transmissoras, type ItemDoColetor } from '../logica/coletor';
 import { alternar, fraseDaReativacao } from '../logica/reativacao';
 import { CampoDoMotivo, Recusa } from './Simulador';
 
 /** T30 — Saúde do Coletor (C-05, C-10), atualizada a cada 30 segundos. */
 export function SaudeDoColetor({ perfil }: { perfil: PerfilDeTeste }) {
   const { estado, recarregar } = useBff<Saude>(perfil, '/v1/coletor/saude', 30_000);
+  const releitura = estado.tipo === 'pronto' ? fraseDaReleitura(estado.dados.releitura) : null;
   return (
     <section>
       <Topo
@@ -33,6 +34,11 @@ export function SaudeDoColetor({ perfil }: { perfil: PerfilDeTeste }) {
           <p className="geral">
             <Semaforo cor={estado.dados.semaforo} /> {estado.dados.motivo}
           </p>
+          {releitura && (
+            <p className={`releitura releitura-${releitura.cor}`} role="status" aria-label="Releitura da lista de consentimentos">
+              {releitura.texto}
+            </p>
+          )}
           <table className="tabela" aria-label="Transmissoras">
             <thead>
               <tr>

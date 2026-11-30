@@ -62,6 +62,10 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .cor-fundo-vermelho { background: var(--vermelho-f); } .cor-fundo-cinza { background: var(--cinza-f); }
 
 .geral { padding: 10px 14px; border-radius: 6px; background: var(--painel); border: 1px solid var(--borda); }
+.releitura { margin: 8px 0; padding: 6px 14px; border-radius: 6px; border: 1px solid var(--borda); }
+.releitura-verde { color: var(--verde); background: var(--verde-f); }
+.releitura-vermelho { color: var(--vermelho); background: var(--vermelho-f); border-color: var(--vermelho); }
+.releitura-cinza { color: var(--cinza); background: var(--cinza-f); }
 .blocos { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; margin: 16px 0; }
 .bloco, .banco, .formulario { background: var(--painel); border: 1px solid var(--borda); border-radius: 6px; padding: 12px 14px; }
 .bloco h2, .banco h3 { margin: 0 0 6px; font-size: 16px; display: flex; justify-content: space-between; gap: 8px; }

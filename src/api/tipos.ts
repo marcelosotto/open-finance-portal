@@ -108,6 +108,21 @@ export interface SaudeDoColetor {
   baseDeTransacoes?: { gravadosUltimaHora?: number; falhasUltimaHora?: number };
   instancias?: { ativas?: number; paradas?: number };
   alertasAbertos?: { nivel: string; tipo: string; abertoEm: string; banco: string | null; detalhe: string }[];
+  releitura?: ReleituraDaLista | null;
+}
+
+/** A última releitura da lista de consentimentos (RN81a do Coletor); o motivo da falha só vem para a Engenharia. */
+export interface ReleituraDaLista {
+  ultima: {
+    tipo: 'mudancas' | 'inteira';
+    inicio: string;
+    fim: string | null;
+    resultado: 'ok' | 'falha';
+    lidos: number;
+    gravados: number;
+    falha?: string | null;
+  } | null;
+  ultimaComSucessoEm: string | null;
 }
 
 export interface Fluxo {
