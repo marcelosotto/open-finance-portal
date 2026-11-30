@@ -5,7 +5,7 @@ import { Caixas, Carregando, PainelLateral, ProblemaNaTela, Topo, useBff } from 
 import { diaEHora } from '../logica/datas';
 import { cabecalhoDoMotivo, conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
-import { PRODUTOS, acoesDoConsentimento, dividirIgual, estadosDoRecurso, situacaoDoLote, total } from '../logica/simulador';
+import { PRODUTOS, acoesDoConsentimento, dividirIgual, estadosDoRecurso, gruposDosProdutos, situacaoDoLote, total } from '../logica/simulador';
 import { CampoDoMotivo, Recusa } from './Simulador';
 
 type Props = { perfil: PerfilDeTeste; podeAlterar: boolean };
@@ -448,10 +448,6 @@ function PaginaDoCliente({
   abrirConsentimento: (consentId: string) => void;
   voltar: () => void;
 }) {
-  const [produtoNoBanco, setProdutoNoBanco] = useState<string | null>(null);
-  const [produtos, setProdutos] = useState<string[]>([]);
-  // null: o portal decide (cria o consentimento se o cliente ainda não tem um ativo no banco); senão, o que a pessoa marcou.
-  const [escolhaDoConsentimento, setEscolhaDoConsentimento] = useState<boolean | null>(null);
   const [detalhe, setDetalhe] = useState<DetalheDoCliente | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [leitura, setLeitura] = useState(0);
@@ -473,13 +469,8 @@ function PaginaDoCliente({
   const consentimentos = detalhe?.consentimentos ?? [];
   const nomeDoBanco = (endereco: string) => bancos.find((b) => b.endereco === endereco)?.nome ?? endereco;
   const enderecos = [...new Set([...recursos.map((r) => r.banco), ...consentimentos.map((c) => c.banco)])];
-  const podeMexer = podeAlterar && cliente !== undefined && cliente.natureza !== 'virtual';
-  const ativosNoBanco = consentimentos.filter((c) => c.banco === produtoNoBanco && c.estado === 'AUTHORISED').length;
-  const criarConsentimento = consentimentosLiberados.alterar && (escolhaDoConsentimento ?? ativosNoBanco === 0);
-  const abrirProdutos = (banco: string) => {
-    setEscolhaDoConsentimento(null);
-    setProdutoNoBanco(banco);
-  };
+  // Criar consentimento cria também os produtos dele, na massa: precisa das duas permissões.
+  const podeCriar = podeAlterar && consentimentosLiberados.alterar && cliente !== undefined && cliente.natureza !== 'virtual';
   return (
     <>
       <div className="topo-da-tela">
@@ -491,9 +482,9 @@ function PaginaDoCliente({
           </p>
           <h1>Cliente {documento}</h1>
         </div>
-        {podeMexer && (
-          <button type="button" onClick={() => abrirProdutos(bancos[0]?.endereco ?? '')}>
-            + Adicionar produto
+        {podeCriar && (
+          <button type="button" onClick={() => setNovoNoBanco(bancos[0]?.endereco ?? '')}>
+            + Novo consentimento
           </button>
         )}
       </div>
@@ -513,7 +504,7 @@ function PaginaDoCliente({
             <dd>{cliente.loteId ?? '—'}</dd>
           </dl>
           <p className="explicacao">
-            Os produtos são do cliente em cada banco. Um consentimento compartilha os produtos do mesmo banco que as permissões dele cobrem.
+            Como no Open Finance, o consentimento nasce com os produtos que compartilha: ao criar um, você escolhe os produtos e o portal cria tudo junto.
           </p>
           {enderecos.length === 0 && <p className="vazio">Este cliente ainda não tem produto nem consentimento.</p>}
           {enderecos.map((endereco) => {
@@ -570,16 +561,11 @@ function PaginaDoCliente({
                     ))}
                   </ul>
                 )}
-                {podeMexer && (
+                {podeCriar && (
                   <div className="acoes">
-                    <button type="button" onClick={() => abrirProdutos(endereco)}>
-                      Adicionar produto
+                    <button type="button" aria-label={`Novo consentimento no ${nomeDoBanco(endereco)}`} onClick={() => setNovoNoBanco(endereco)}>
+                      + Novo consentimento
                     </button>
-                    {consentimentosLiberados.alterar && (
-                      <button type="button" onClick={() => setNovoNoBanco(endereco)}>
-                        + Novo consentimento
-                      </button>
-                    )}
                   </div>
                 )}
               </section>
@@ -587,74 +573,12 @@ function PaginaDoCliente({
           })}
         </>
       )}
-      {produtoNoBanco !== null && (
-        <Painel
-          titulo={`Adicionar produtos a ${documento}`}
-          pronto={produtoNoBanco.length > 0 && produtos.length > 0}
-          rotuloDoSalvar={produtos.length > 1 ? `Adicionar ${produtos.length} produtos` : 'Adicionar produto'}
-          fechar={() => {
-            setProdutoNoBanco(null);
-            setProdutos([]);
-          }}
-          salvar={async (motivo) => {
-            // O BFF recebe um produto por pedido: vão um a um, e o primeiro recusado para o resto.
-            const feitos: string[] = [];
-            for (const codigo of produtos) {
-              const r = await escrever(perfil, 'POST', '/v1/simulador/massa/clientes/produtos', { documento, banco: produtoNoBanco, produto: codigo }, motivo);
-              if (!r.ok) {
-                if (feitos.length > 0) {
-                  setProdutos(produtos.filter((p) => !feitos.includes(p)));
-                  setLeitura((n) => n + 1);
-                }
-                return r.problema;
-              }
-              feitos.push(codigo);
-            }
-            const texto = feitos.length > 1 ? `${feitos.length} produtos adicionados.` : 'Produto adicionado.';
-            // Com os produtos no banco, o consentimento sai logo em seguida, já com as permissões que os cobrem.
-            const consentimento = criarConsentimento ? await consentimentoCompleto(perfil, documento, produtoNoBanco, motivo) : '';
-            setAviso(consentimento ? `${texto} ${consentimento}` : texto);
-            setProdutos([]);
-            setLeitura((n) => n + 1);
-            return null;
-          }}
-        >
-          <label className="campo">
-            Banco *
-            <select value={produtoNoBanco} onChange={(e) => abrirProdutos(e.target.value)}>
-              {bancos.map((b) => (
-                <option key={b.endereco} value={b.endereco}>
-                  {b.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="explicacao">
-            O produto é do cliente naquele banco, não de um consentimento. Todo consentimento do cliente nesse banco passa a mostrá-lo, se as permissões cobrirem o
-            tipo do produto.
-          </p>
-          <Caixas legenda="Produtos *" catalogo={PRODUTOS} marcados={produtos} mudar={setProdutos} />
-          {consentimentosLiberados.alterar && (
-            <>
-              <label className="opcao">
-                <input type="checkbox" checked={criarConsentimento} onChange={(e) => setEscolhaDoConsentimento(e.target.checked)} />
-                Criar também um consentimento neste banco, com todas as permissões, a primeira receptora e prazo de 12 meses
-              </label>
-              {ativosNoBanco > 0 && (
-                <p className="explicacao">
-                  O cliente já tem {ativosNoBanco === 1 ? 'um consentimento ativo' : `${ativosNoBanco} consentimentos ativos`} neste banco, e ele passa a mostrar os
-                  produtos novos que as permissões cobrirem. Marque só se quiser mais um.
-                </p>
-              )}
-            </>
-          )}
-        </Painel>
-      )}
       {novoNoBanco !== null && (
         <NovoConsentimento
           perfil={perfil}
           documento={documento}
-          banco={novoNoBanco}
+          bancos={bancos}
+          bancoInicial={novoNoBanco}
           fechar={() => setNovoNoBanco(null)}
           criado={(texto) => {
             setAviso(texto);
@@ -1172,20 +1096,31 @@ async function consentimentoCompleto(perfil: PerfilDeTeste, documento: string, b
   return `Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}.`;
 }
 
-/** "+ Novo consentimento" de um cliente num banco: a receptora e as permissões vêm das opções do banco. */
+type Recurso = NonNullable<DetalheDoCliente['recursos']>[number];
+
+/**
+ * "+ Novo consentimento": como no Open Finance, o consentimento nasce com os produtos que compartilha. O portal cria os
+ * produtos escolhidos no banco e, em seguida, o consentimento só com eles (as contas e os cartões novos) e as permissões
+ * que os cobrem. Se o consentimento falhar, os produtos já criados ficam guardados e o próximo Salvar só cria o consentimento.
+ */
 function NovoConsentimento({
   perfil,
   documento,
-  banco,
+  bancos,
+  bancoInicial,
   fechar,
   criado,
 }: {
   perfil: PerfilDeTeste;
   documento: string;
-  banco: string;
+  bancos: Banco[];
+  bancoInicial: string;
   fechar: () => void;
   criado: (texto: string) => void;
 }) {
+  const [banco, setBanco] = useState(bancoInicial);
+  const [produtos, setProdutos] = useState<string[]>([]);
+  const [novos, setNovos] = useState<Recurso[]>([]);
   const [opcoes, setOpcoes] = useState<OpcoesDoConsentimento | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [grupos, setGrupos] = useState<string[]>([]);
@@ -1193,39 +1128,105 @@ function NovoConsentimento({
   const [prazo, setPrazo] = useState('12');
   useEffect(() => {
     let vivo = true;
-    void pedir<NonNullable<typeof opcoes>>(perfil, '/v1/simulador/consentimentos/opcoes', { metodo: 'POST', corpo: { cliente: documento, banco } }).then((r) => {
+    setOpcoes(null);
+    void pedir<OpcoesDoConsentimento>(perfil, '/v1/simulador/consentimentos/opcoes', { metodo: 'POST', corpo: { cliente: documento, banco } }).then((r) => {
       if (!vivo) return;
       setProblema(r.ok ? null : r.problema);
       setOpcoes(r.ok ? r.dados : null);
       setReceptora(r.ok ? (r.dados.receptoras[0]?.organisationId ?? '') : '');
-      // Abre com tudo o que o banco permite: quem quiser menos, desmarca.
-      setGrupos(r.ok ? r.dados.grupos.map((g) => g.nome) : []);
+      // Sem produto marcado ainda, só o cadastro; os grupos de cada produto entram quando ele é marcado.
+      setGrupos(r.ok ? gruposDosProdutos(r.dados.grupos.map((g) => g.nome), []) : []);
     });
     return () => {
       vivo = false;
     };
   }, [perfil, documento, banco]);
+  const nomesDosGrupos = (opcoes?.grupos ?? []).map((g) => g.nome);
+  const mudarProdutos = (marcados: string[]) => {
+    setProdutos(marcados);
+    setGrupos(gruposDosProdutos(nomesDosGrupos, [...marcados, ...novos.map((r) => r.produto)]));
+  };
   const permissoes = [...new Set((opcoes?.grupos ?? []).filter((g) => grupos.includes(g.nome)).flatMap((g) => g.permissoes))];
+  const temProduto = produtos.length > 0 || novos.length > 0;
+  const recursosNoBanco = async () => {
+    const r = await pedir<DetalheDoCliente>(perfil, '/v1/simulador/massa/clientes/consultas', { metodo: 'POST', corpo: { documento } });
+    return r.ok ? { ok: true as const, recursos: (r.dados.recursos ?? []).filter((x) => x.banco === banco) } : r;
+  };
   return (
     <Painel
       titulo="Novo consentimento"
-      pronto={permissoes.length > 0 && receptora.length > 0}
+      pronto={temProduto && permissoes.length > 0 && receptora.length > 0}
       rotuloDoSalvar="Criar consentimento"
       fechar={fechar}
       salvar={async (motivo) => {
-        const r = await escrever<{ consentId?: string }>(perfil, 'POST', '/v1/simulador/consentimentos', { cliente: documento, banco, receptora, permissoes, ...(prazo ? { prazoMeses: Number(prazo) } : {}) }, motivo);
+        let criados = novos;
+        if (produtos.length > 0) {
+          const antes = await recursosNoBanco();
+          if (!antes.ok) return antes.problema;
+          const ja = new Set(antes.recursos.map((r) => r.resourceId));
+          // O BFF recebe um produto por pedido: vão um a um, e o primeiro recusado para o resto.
+          let recusa: Problema | null = null;
+          const feitos: string[] = [];
+          for (const codigo of produtos) {
+            const r = await escrever(perfil, 'POST', '/v1/simulador/massa/clientes/produtos', { documento, banco, produto: codigo }, motivo);
+            if (!r.ok) {
+              recusa = r.problema;
+              break;
+            }
+            feitos.push(codigo);
+          }
+          if (feitos.length > 0) {
+            const depois = await recursosNoBanco();
+            if (!depois.ok) return depois.problema;
+            criados = [...novos, ...depois.recursos.filter((r) => !ja.has(r.resourceId))];
+            setNovos(criados);
+            setProdutos(produtos.filter((p) => !feitos.includes(p)));
+          }
+          if (recusa) return recusa;
+        }
+        const ids = (tipo: string) => criados.filter((r) => r.tipo === tipo).map((r) => r.resourceId);
+        const contas = ids('ACCOUNT');
+        const cartoes = ids('CREDIT_CARD_ACCOUNT');
+        const r = await escrever<{ consentId?: string }>(
+          perfil,
+          'POST',
+          '/v1/simulador/consentimentos',
+          { cliente: documento, banco, receptora, permissoes, ...(contas.length ? { contas } : {}), ...(cartoes.length ? { cartoes } : {}), ...(prazo ? { prazoMeses: Number(prazo) } : {}) },
+          motivo,
+        );
         if (!r.ok) return r.problema;
-        criado(`Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}.`);
+        const quantos = criados.length === 1 ? '1 produto' : `${criados.length} produtos`;
+        criado(`Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}, com ${quantos}.`);
         return null;
       }}
     >
       <p>
-        No banco <strong>{banco}</strong>, para o cliente {documento}.
+        Para o cliente {documento}. Os produtos marcados são criados no banco e entram só neste consentimento.
       </p>
+      <label className="campo">
+        Banco *
+        <select value={banco} disabled={novos.length > 0} onChange={(e) => {
+            setBanco(e.target.value);
+            setProdutos([]);
+          }}
+        >
+          {bancos.map((b) => (
+            <option key={b.endereco} value={b.endereco}>
+              {b.nome}
+            </option>
+          ))}
+        </select>
+      </label>
       {problema && <ProblemaNaTela problema={problema} />}
       {!problema && !opcoes && <Carregando />}
       {opcoes && (
         <>
+          {novos.length > 0 && (
+            <p className="explicacao">
+              Já criados neste banco: {novos.map((r) => r.produto).join(', ')}. Eles entram no consentimento junto com os que você marcar.
+            </p>
+          )}
+          <Caixas legenda="Produtos *" catalogo={PRODUTOS} marcados={produtos} mudar={mudarProdutos} />
           <label className="campo">
             Receptora *
             <select value={receptora} onChange={(e) => setReceptora(e.target.value)}>
@@ -1237,7 +1238,9 @@ function NovoConsentimento({
             </select>
           </label>
           <Caixas legenda="Permissões *" catalogo={opcoes.grupos.map((g) => ({ codigo: g.nome, rotulo: g.nome }))} marcados={grupos} mudar={setGrupos} />
-          {permissoes.length === 0 && <p className="explicacao">Marque ao menos uma permissão para criar o consentimento.</p>}
+          <p className="explicacao">As permissões são marcadas conforme os produtos; o cadastro do cliente vai sempre.</p>
+          {!temProduto && <p className="explicacao">Marque ao menos um produto para criar o consentimento.</p>}
+          {temProduto && permissoes.length === 0 && <p className="explicacao">Marque ao menos uma permissão para criar o consentimento.</p>}
           {opcoes.receptoras.length === 0 && <p className="explicacao">Não há receptora cadastrada para este banco.</p>}
           <label className="campo">
             Prazo
