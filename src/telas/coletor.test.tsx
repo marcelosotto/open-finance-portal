@@ -99,7 +99,7 @@ describe('T32 configuração do Coletor', () => {
     const teto = within(form).getByLabelText(/Teto da coleta/);
     await u.clear(teto);
     await u.type(teto, '25');
-    expect(within(form).getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: 'Salvar' })).toBeEnabled();
     await u.type(within(form).getByLabelText('Motivo da mudança'), 'mais folga para a coleta');
     await u.click(within(form).getByRole('button', { name: 'Salvar' }));
 

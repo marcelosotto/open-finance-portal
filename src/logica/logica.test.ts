@@ -149,11 +149,14 @@ describe('menu do BFF (RN04)', () => {
 
 describe('motivo da mudança (RN35)', () => {
   it('de 10 a 1000 caracteres, sem contar os espaços das pontas', async () => {
-    const { conferirMotivo, cabecalhoDoMotivo, SEM_MOTIVO } = await import('./motivo');
-    expect(conferirMotivo('curto')).toBe(SEM_MOTIVO);
-    expect(conferirMotivo('   teste      ')).toBe(SEM_MOTIVO);
+    const { conferirMotivo, cabecalhoDoMotivo, motivoParaEnviar, MOTIVO_LONGO, MOTIVO_PADRAO } = await import('./motivo');
+    expect(conferirMotivo('')).toBeNull();
+    expect(conferirMotivo('curto')).toBeNull();
     expect(conferirMotivo('teste de instabilidade')).toBeNull();
-    expect(conferirMotivo('m'.repeat(1001))).toBe(SEM_MOTIVO);
+    expect(conferirMotivo('m'.repeat(1001))).toBe(MOTIVO_LONGO);
+    expect(motivoParaEnviar('   ')).toBe(MOTIVO_PADRAO);
+    expect(motivoParaEnviar(' teste ')).toBe('teste (completado pelo portal)');
+    expect(motivoParaEnviar('teste de instabilidade')).toBe('teste de instabilidade');
     expect(cabecalhoDoMotivo(' migração de endereço ')).toBe('migra%C3%A7%C3%A3o%20de%20endere%C3%A7o');
   });
 });

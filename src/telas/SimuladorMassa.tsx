@@ -142,6 +142,8 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
   const bancos = useBff<{ itens: { endereco: string; nome: string; situacao: string }[] }>(perfil, '/v1/simulador/bancos');
   const [aba, setAba] = useState<AbaDaMassa>('Clientes');
   const [aviso, setAviso] = useState<string | null>(null);
+  const [aberto, setAberto] = useState<{ consentId: string; documento: string } | null>(null);
+  const [releitura, setReleitura] = useState(0);
   const ativos = bancos.estado.tipo === 'pronto' ? bancos.estado.dados.itens.filter((b) => b.situacao === 'ativa') : [];
   const recarregar = async (texto: string) => {
     setAviso(texto);
@@ -150,6 +152,19 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
 
   return (
     <section>
+      {aberto && (
+        <PaginaDoConsentimento
+          perfil={perfil}
+          consentId={aberto.consentId}
+          documento={aberto.documento}
+          podeAlterar={consentimentos.alterar}
+          voltar={() => {
+            setAberto(null);
+            setReleitura((n) => n + 1);
+          }}
+        />
+      )}
+      <div hidden={aberto !== null}>
       <Topo titulo="Simulador › Massa de dados" explicacao="Clientes de mentira dos bancos simulados. Nada aqui é dado de cliente real." />
       <Aviso texto={aviso} />
       {massa.estado.tipo === 'carregando' && <Carregando />}
@@ -173,7 +188,16 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
             ))}
           </div>
           {aba === 'Clientes' && (
-            <Clientes perfil={perfil} podeAlterar={podeAlterar} consentimentos={consentimentos} bancos={ativos} perfis={massa.estado.dados.perfis} avisar={recarregar} />
+            <Clientes
+              perfil={perfil}
+              podeAlterar={podeAlterar}
+              consentimentos={consentimentos}
+              bancos={ativos}
+              perfis={massa.estado.dados.perfis}
+              avisar={recarregar}
+              releitura={releitura}
+              abrirConsentimento={(consentId, documento) => setAberto({ consentId, documento })}
+            />
           )}
           {aba === 'Lotes' && <Lotes perfil={perfil} podeAlterar={podeAlterar} distribuicoes={massa.estado.dados.distribuicoes} bancos={ativos} avisar={recarregar} />}
           {aba === 'Distribuições' && (
@@ -184,6 +208,7 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
           {aba === 'Limpeza' && <Limpeza perfil={perfil} podeAlterar={podeAlterar} bancos={ativos} avisar={recarregar} />}
         </>
       )}
+      </div>
     </section>
   );
 }
@@ -191,7 +216,22 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
 type Aba = { perfil: PerfilDeTeste; podeAlterar: boolean; avisar: (texto: string) => Promise<void> };
 type Banco = { endereco: string; nome: string };
 
-function Clientes({ perfil, podeAlterar, consentimentos, bancos, perfis, avisar }: Aba & { consentimentos: AcessoAosConsentimentos; bancos: Banco[]; perfis: { nome: string }[] }) {
+function Clientes({
+  perfil,
+  podeAlterar,
+  consentimentos,
+  bancos,
+  perfis,
+  avisar,
+  releitura,
+  abrirConsentimento,
+}: Aba & {
+  consentimentos: AcessoAosConsentimentos;
+  bancos: Banco[];
+  perfis: { nome: string }[];
+  releitura: number;
+  abrirConsentimento: (consentId: string, documento: string) => void;
+}) {
   const [banco, setBanco] = useState('');
   const escolhido = banco || bancos[0]?.endereco || '';
   const [versao, setVersao] = useState(0);
@@ -326,7 +366,13 @@ function Clientes({ perfil, podeAlterar, consentimentos, bancos, perfis, avisar 
           documento={painel.documento}
           podeAdicionar={podeAlterar}
           consentimentosLiberados={consentimentos}
-          adicionar={(c) => abrir({ tipo: 'produto', cliente: c })}
+          bancos={bancos}
+          releitura={releitura}
+          abrirConsentimento={(consentId) => abrirConsentimento(consentId, painel.documento)}
+          adicionar={(c, b) => {
+            setPainel({ tipo: 'produto', cliente: c });
+            setBancoDoPainel(b || escolhido);
+          }}
           fechar={() => setPainel(null)}
         />
       )}
@@ -382,10 +428,25 @@ function Clientes({ perfil, podeAlterar, consentimentos, bancos, perfis, avisar 
           salvar={async (motivo) => {
             const r = await escrever(perfil, 'POST', '/v1/simulador/massa/clientes/produtos', { documento: painel.cliente.documento, banco: bancoDoPainel, produto }, motivo);
             if (!r.ok) return r.problema;
+            setVersao((v) => v + 1);
             await avisar('Produto adicionado.');
             return null;
           }}
         >
+          <label className="campo">
+            Banco *
+            <select value={bancoDoPainel} onChange={(e) => setBancoDoPainel(e.target.value)}>
+              {bancos.map((b) => (
+                <option key={b.endereco} value={b.endereco}>
+                  {b.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="explicacao">
+            O produto é do cliente naquele banco, não de um consentimento. Todo consentimento do cliente nesse banco passa a mostrá-lo, se as permissões cobrirem o
+            tipo do produto.
+          </p>
           <label className="campo">
             Produto *
             <select value={produto} onChange={(e) => setProduto(e.target.value)}>
@@ -402,12 +463,18 @@ function Clientes({ perfil, podeAlterar, consentimentos, bancos, perfis, avisar 
   );
 }
 
-/** A gaveta "Ver" de um cliente fictício: quem é, os produtos e os consentimentos, lidos do Simulador pelo BFF. */
+/**
+ * A gaveta "Ver" de um cliente fictício, agrupada por banco: em cada banco, os produtos do cliente e os consentimentos
+ * que os compartilham (RN80). O consentimento abre numa página própria, com o detalhe e as ações.
+ */
 function DetalheDoClienteNoPainel({
   perfil,
   documento,
   podeAdicionar,
   consentimentosLiberados,
+  bancos,
+  releitura,
+  abrirConsentimento,
   adicionar,
   fechar,
 }: {
@@ -415,12 +482,17 @@ function DetalheDoClienteNoPainel({
   documento: string;
   podeAdicionar: boolean;
   consentimentosLiberados: AcessoAosConsentimentos;
-  adicionar: (cliente: Cliente) => void;
+  bancos: Banco[];
+  releitura: number;
+  abrirConsentimento: (consentId: string) => void;
+  adicionar: (cliente: Cliente, banco: string) => void;
   fechar: () => void;
 }) {
   const [detalhe, setDetalhe] = useState<DetalheDoCliente | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [leitura, setLeitura] = useState(0);
+  const [novoNoBanco, setNovoNoBanco] = useState<string | null>(null);
+  const [aviso, setAviso] = useState<string | null>(null);
   useEffect(() => {
     let vivo = true;
     void pedir<DetalheDoCliente>(perfil, '/v1/simulador/massa/clientes/consultas', { metodo: 'POST', corpo: { documento } }).then((r) => {
@@ -431,15 +503,19 @@ function DetalheDoClienteNoPainel({
     return () => {
       vivo = false;
     };
-  }, [perfil, documento, leitura]);
+  }, [perfil, documento, leitura, releitura]);
   const cliente = detalhe?.cliente;
   const recursos = detalhe?.recursos ?? [];
   const consentimentos = detalhe?.consentimentos ?? [];
+  const nomeDoBanco = (endereco: string) => bancos.find((b) => b.endereco === endereco)?.nome ?? endereco;
+  const enderecos = [...new Set([...recursos.map((r) => r.banco), ...consentimentos.map((c) => c.banco)])];
+  const podeMexer = podeAdicionar && cliente !== undefined && cliente.natureza !== 'virtual';
   return (
     <PainelLateral titulo={`Cliente ${documento}`} fechar={fechar}>
       <h2>Cliente {documento}</h2>
       {problema && <ProblemaNaTela problema={problema} />}
       {!problema && !detalhe && <Carregando />}
+      <Aviso texto={aviso} />
       {cliente && (
         <>
           <dl className="ficha">
@@ -452,55 +528,103 @@ function DetalheDoClienteNoPainel({
             <dt>Lote</dt>
             <dd>{cliente.loteId ?? '—'}</dd>
           </dl>
-          <h3>Produtos ({recursos.length})</h3>
-          {recursos.length === 0 ? (
-            <p className="vazio">Este cliente ainda não tem produto.</p>
-          ) : (
-            <table className="tabela" aria-label="Produtos do cliente">
-              <thead>
-                <tr>
-                  <th>Produto</th>
-                  <th>Banco</th>
-                  <th>Estado</th>
-                  <th>Perfil</th>
-                  <th>Saldo inicial</th>
-                </tr>
-              </thead>
-              <tbody>
-                {recursos.map((r) => (
-                  <tr key={r.resourceId}>
-                    <th scope="row" title={r.resourceId}>
-                      {r.produto} <span className="explicacao">{r.tipo}</span>
-                    </th>
-                    <td>{r.banco}</td>
-                    <td>{r.estado}</td>
-                    <td>{r.perfil}</td>
-                    <td>{formatarReais(r.saldoInicial)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
-          <ConsentimentosDoCliente
-            perfil={perfil}
-            documento={documento}
-            consentimentos={consentimentos}
-            podeVer={consentimentosLiberados.ver}
-            podeAlterar={consentimentosLiberados.alterar}
-            mudou={() => setLeitura((n) => n + 1)}
-          />
+          <p className="explicacao">
+            Os produtos são do cliente em cada banco. Um consentimento compartilha os produtos do mesmo banco que as permissões dele cobrem.
+          </p>
+          {enderecos.length === 0 && <p className="vazio">Este cliente ainda não tem produto nem consentimento.</p>}
+          {enderecos.map((endereco) => {
+            const produtos = recursos.filter((r) => r.banco === endereco);
+            const doBanco = consentimentos.filter((c) => c.banco === endereco);
+            return (
+              <section key={endereco} className="banco-do-cliente" aria-label={`No ${nomeDoBanco(endereco)}`}>
+                <h3>{nomeDoBanco(endereco)}</h3>
+                <h4>Produtos ({produtos.length})</h4>
+                {produtos.length === 0 ? (
+                  <p className="vazio">Sem produto neste banco.</p>
+                ) : (
+                  <table className="tabela" aria-label={`Produtos no ${nomeDoBanco(endereco)}`}>
+                    <thead>
+                      <tr>
+                        <th>Produto</th>
+                        <th>Estado</th>
+                        <th>Perfil</th>
+                        <th>Saldo inicial</th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {produtos.map((r) => (
+                        <tr key={r.resourceId}>
+                          <th scope="row" title={r.resourceId}>
+                            {r.produto} <span className="explicacao">{r.tipo}</span>
+                          </th>
+                          <td>{r.estado}</td>
+                          <td>{r.perfil}</td>
+                          <td>{formatarReais(r.saldoInicial)}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                )}
+                <h4>Consentimentos ({doBanco.length})</h4>
+                {doBanco.length === 0 ? (
+                  <p className="vazio">Sem consentimento neste banco.</p>
+                ) : (
+                  <ul className="lista-de-consentimentos" aria-label={`Consentimentos no ${nomeDoBanco(endereco)}`}>
+                    {doBanco.map((c) => (
+                      <li key={c.consentId}>
+                        {consentimentosLiberados.ver ? (
+                          <button type="button" className="link" aria-label={`Abrir ${c.consentId}`} onClick={() => abrirConsentimento(c.consentId)}>
+                            {c.consentId}
+                          </button>
+                        ) : (
+                          <span>{c.consentId}</span>
+                        )}
+                        <span className="explicacao">
+                          {c.estado} · {(c.permissoes ?? []).length} permissões
+                        </span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                {podeMexer && (
+                  <div className="acoes">
+                    <button type="button" onClick={() => adicionar({ ...cliente, documento }, endereco)}>
+                      Adicionar produto
+                    </button>
+                    {consentimentosLiberados.alterar && (
+                      <button type="button" onClick={() => setNovoNoBanco(endereco)}>
+                        + Novo consentimento
+                      </button>
+                    )}
+                  </div>
+                )}
+              </section>
+            );
+          })}
         </>
       )}
       <div className="acoes">
         <button type="button" onClick={fechar}>
           Fechar
         </button>
-        {podeAdicionar && cliente && cliente.natureza !== 'virtual' && (
-          <button type="button" onClick={() => adicionar({ ...cliente, documento })}>
-            Adicionar produto
+        {podeMexer && (
+          <button type="button" onClick={() => adicionar({ ...cliente, documento }, '')}>
+            Adicionar produto em outro banco
           </button>
         )}
       </div>
+      {novoNoBanco !== null && (
+        <NovoConsentimento
+          perfil={perfil}
+          documento={documento}
+          banco={novoNoBanco}
+          fechar={() => setNovoNoBanco(null)}
+          criado={(texto) => {
+            setAviso(texto);
+            setLeitura((n) => n + 1);
+          }}
+        />
+      )}
     </PainelLateral>
   );
 }
@@ -993,216 +1117,243 @@ interface Consentimento {
   recursos?: { resourceId: string; estado: string; tipo?: string }[];
 }
 
-/**
- * Os consentimentos de um cliente fictício, dentro da gaveta "Ver" da Massa de dados (antes, a tela T44): a lista, as
- * ações conforme o estado (Recursos, Revogar, Aprovar ou Recusar alçada) e "+ Novo consentimento".
- */
-function ConsentimentosDoCliente({
+/** "+ Novo consentimento" de um cliente num banco: a receptora e as permissões vêm das opções do banco. */
+function NovoConsentimento({
   perfil,
   documento,
-  consentimentos,
-  podeVer,
-  podeAlterar,
-  mudou,
+  banco,
+  fechar,
+  criado,
 }: {
   perfil: PerfilDeTeste;
   documento: string;
-  consentimentos: Consentimento[];
-  podeVer: boolean;
-  podeAlterar: boolean;
-  mudou: () => void;
+  banco: string;
+  fechar: () => void;
+  criado: (texto: string) => void;
 }) {
-  const [aviso, setAviso] = useState<string | null>(null);
-  const [painel, setPainel] = useState<
-    { tipo: 'novo' } | { tipo: 'revogar' | 'aprovar' | 'recusar'; c: Consentimento } | { tipo: 'recursos'; c: Consentimento } | null
-  >(null);
-  const bancos = useBff<{ itens: Banco[] }>(perfil, '/v1/simulador/bancos');
-  const [banco, setBanco] = useState('');
   const [opcoes, setOpcoes] = useState<{ grupos: { nome: string; permissoes: string[] }[]; receptoras: { organisationId: string; nome: string }[] } | null>(null);
+  const [problema, setProblema] = useState<Problema | null>(null);
   const [grupos, setGrupos] = useState<string[]>([]);
   const [receptora, setReceptora] = useState('');
   const [prazo, setPrazo] = useState('12');
-  const [quem, setQuem] = useState<'cliente' | 'banco'>('cliente');
-  const [estadosNovos, setEstadosNovos] = useState<Record<string, string>>({});
-
-  const carregarOpcoes = async (b: string) => {
-    setBanco(b);
-    const r = await pedir<NonNullable<typeof opcoes>>(perfil, '/v1/simulador/consentimentos/opcoes', { metodo: 'POST', corpo: { cliente: documento, banco: b } });
-    setOpcoes(r.ok ? r.dados : null);
-    setGrupos([]);
-    setReceptora(r.ok ? (r.dados.receptoras[0]?.organisationId ?? '') : '');
-  };
-
-  /** Os recursos vêm do detalhe do consentimento (S-01); sem resposta, fica o que a lista trouxe. */
-  const abrirRecursos = async (c: Consentimento) => {
-    const r = await pedir<Consentimento>(perfil, `/v1/simulador/consentimentos/${encodeURIComponent(c.consentId)}`);
-    setEstadosNovos({});
-    setPainel({ tipo: 'recursos', c: r.ok ? { ...c, recursos: r.dados.recursos ?? c.recursos } : c });
-  };
-
-  const depois = async (texto: string) => {
-    setAviso(texto);
-    mudou();
-  };
-
+  useEffect(() => {
+    let vivo = true;
+    void pedir<NonNullable<typeof opcoes>>(perfil, '/v1/simulador/consentimentos/opcoes', { metodo: 'POST', corpo: { cliente: documento, banco } }).then((r) => {
+      if (!vivo) return;
+      setProblema(r.ok ? null : r.problema);
+      setOpcoes(r.ok ? r.dados : null);
+      setReceptora(r.ok ? (r.dados.receptoras[0]?.organisationId ?? '') : '');
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [perfil, documento, banco]);
   const permissoes = [...new Set((opcoes?.grupos ?? []).filter((g) => grupos.includes(g.nome)).flatMap((g) => g.permissoes))];
-
   return (
-    <>
-      <div className="titulo-com-acao">
-        <h3>Consentimentos ({consentimentos.length})</h3>
-        {podeAlterar && (
-          <button
-            type="button"
-            onClick={() => {
-              setPainel({ tipo: 'novo' });
-              setOpcoes(null);
-              setBanco('');
-            }}
-          >
-            + Novo consentimento
-          </button>
-        )}
-      </div>
-      <Aviso texto={aviso} />
-      {consentimentos.length === 0 && <p className="vazio">Este cliente ainda não tem consentimento.</p>}
-      {consentimentos.length > 0 && (
-        <table className="tabela" aria-label="Consentimentos do cliente">
-          <thead>
-            <tr>
-              <th>Consentimento</th>
-              <th>Banco</th>
-              <th>Estado</th>
-              <th>Ações</th>
-            </tr>
-          </thead>
-          <tbody>
-            {consentimentos.map((c) => (
-              <tr key={c.consentId}>
-                <th scope="row" title={`${(c.permissoes ?? []).length} permissões`}>
-                  {c.consentId}
-                </th>
-                <td>{c.banco}</td>
-                <td>{c.estado}</td>
-                <td className="acoes-da-linha">
-                  {podeVer && (
-                    <button type="button" aria-label={`Recursos de ${c.consentId}`} onClick={() => void abrirRecursos(c)}>
-                      Recursos
-                    </button>
-                  )}
-                  {podeAlterar &&
-                    acoesDoConsentimento(c.estado).map((a) => (
-                      <button key={a} type="button" aria-label={`${a === 'revogar' ? 'Revogar' : a === 'aprovar' ? 'Aprovar alçada' : 'Recusar alçada'} ${c.consentId}`} onClick={() => setPainel({ tipo: a, c })}>
-                        {a === 'revogar' ? 'Revogar' : a === 'aprovar' ? 'Aprovar alçada' : 'Recusar alçada'}
-                      </button>
-                    ))}
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      )}
-      {painel?.tipo === 'novo' && (
-        <Painel
-          titulo="Novo consentimento"
-          pronto={banco.length > 0 && permissoes.length > 0 && receptora.length > 0}
-          fechar={() => setPainel(null)}
-          salvar={async (motivo) => {
-            const r = await escrever<{ consentId?: string }>(perfil, 'POST', '/v1/simulador/consentimentos', { cliente: documento, banco, receptora, permissoes, ...(prazo ? { prazoMeses: Number(prazo) } : {}) }, motivo);
-            if (!r.ok) return r.problema;
-            await depois(`Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}.`);
-            return null;
-          }}
-        >
+    <Painel
+      titulo="Novo consentimento"
+      pronto={permissoes.length > 0 && receptora.length > 0}
+      fechar={fechar}
+      salvar={async (motivo) => {
+        const r = await escrever<{ consentId?: string }>(perfil, 'POST', '/v1/simulador/consentimentos', { cliente: documento, banco, receptora, permissoes, ...(prazo ? { prazoMeses: Number(prazo) } : {}) }, motivo);
+        if (!r.ok) return r.problema;
+        criado(`Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}.`);
+        return null;
+      }}
+    >
+      <p>
+        No banco <strong>{banco}</strong>, para o cliente {documento}.
+      </p>
+      {problema && <ProblemaNaTela problema={problema} />}
+      {!problema && !opcoes && <Carregando />}
+      {opcoes && (
+        <>
           <label className="campo">
-            Banco *
-            <select value={banco} onChange={(e) => void carregarOpcoes(e.target.value)}>
-              <option value="">Escolha</option>
-              {(bancos.estado.tipo === 'pronto' ? bancos.estado.dados.itens : []).map((b) => (
-                <option key={b.endereco} value={b.endereco}>
-                  {b.nome}
+            Receptora *
+            <select value={receptora} onChange={(e) => setReceptora(e.target.value)}>
+              {opcoes.receptoras.map((r) => (
+                <option key={r.organisationId} value={r.organisationId}>
+                  {r.nome}
                 </option>
               ))}
             </select>
           </label>
-          {opcoes && (
-            <>
-              <label className="campo">
-                Receptora *
-                <select value={receptora} onChange={(e) => setReceptora(e.target.value)}>
-                  {opcoes.receptoras.map((r) => (
-                    <option key={r.organisationId} value={r.organisationId}>
-                      {r.nome}
-                    </option>
-                  ))}
-                </select>
+          <fieldset className="campo">
+            <legend>Permissões *</legend>
+            {opcoes.grupos.map((g) => (
+              <label key={g.nome}>
+                <input type="checkbox" checked={grupos.includes(g.nome)} onChange={() => setGrupos(grupos.includes(g.nome) ? grupos.filter((x) => x !== g.nome) : [...grupos, g.nome])} /> {g.nome}
               </label>
-              <fieldset className="campo">
-                <legend>Permissões *</legend>
-                {opcoes.grupos.map((g) => (
-                  <label key={g.nome}>
-                    <input type="checkbox" checked={grupos.includes(g.nome)} onChange={() => setGrupos(grupos.includes(g.nome) ? grupos.filter((x) => x !== g.nome) : [...grupos, g.nome])} /> {g.nome}
-                  </label>
-                ))}
-              </fieldset>
-              <label className="campo">
-                Prazo
-                <select value={prazo} onChange={(e) => setPrazo(e.target.value)}>
-                  <option value="3">3 meses</option>
-                  <option value="6">6 meses</option>
-                  <option value="12">12 meses</option>
-                  <option value="">Sem prazo</option>
-                </select>
-              </label>
-            </>
-          )}
-        </Painel>
+            ))}
+          </fieldset>
+          <label className="campo">
+            Prazo
+            <select value={prazo} onChange={(e) => setPrazo(e.target.value)}>
+              <option value="3">3 meses</option>
+              <option value="6">6 meses</option>
+              <option value="12">12 meses</option>
+              <option value="">Sem prazo</option>
+            </select>
+          </label>
+        </>
       )}
-      {(painel?.tipo === 'revogar' || painel?.tipo === 'aprovar' || painel?.tipo === 'recusar') && (
-        <Painel
-          titulo={`${painel.tipo === 'revogar' ? 'Revogar' : painel.tipo === 'aprovar' ? 'Aprovar alçada de' : 'Recusar alçada de'} ${painel.c.consentId}`}
-          pronto
-          fechar={() => setPainel(null)}
-          salvar={async (motivo) => {
-            const id = encodeURIComponent(painel.c.consentId);
-            const caminho = painel.tipo === 'revogar' ? `/v1/simulador/consentimentos/${id}/revogacao` : `/v1/simulador/consentimentos/${id}/alcada/${painel.tipo === 'aprovar' ? 'aprovacao' : 'recusa'}`;
-            const r = await escrever(perfil, 'POST', caminho, painel.tipo === 'revogar' && quem === 'banco' ? { motivo: 'fraude' } : {}, motivo);
-            if (!r.ok) return r.problema;
-            await depois('Consentimento mudado.');
-            return null;
-          }}
-        >
-          {painel.tipo === 'revogar' && (
-            <label className="campo">
-              Quem revoga
-              <select value={quem} onChange={(e) => setQuem(e.target.value as 'cliente' | 'banco')}>
-                <option value="cliente">O cliente (USER)</option>
-                <option value="banco">O banco, por suspeita de fraude (ASPSP)</option>
-              </select>
-            </label>
-          )}
-          {painel.tipo !== 'revogar' && <p>A decisão do titular simulado na alçada múltipla do consentimento.</p>}
-        </Painel>
-      )}
-      {painel?.tipo === 'recursos' && (
-        <PainelLateral titulo={`Recursos de ${painel.c.consentId}`} fechar={() => setPainel(null)}>
-          <h2>Recursos de {painel.c.consentId}</h2>
-          {(painel.c.recursos ?? []).length === 0 && <p className="vazio">Sem recursos neste consentimento.</p>}
-          {(painel.c.recursos ?? []).map((r) => (
-            <div key={r.resourceId} className="campo">
-              <span>
-                <strong>{r.resourceId}</strong>
-                {r.tipo && <span className="explicacao"> {r.tipo}</span>}
-              </span>
-              <select aria-label={`Estado de ${r.resourceId}`} disabled={!podeAlterar} value={estadosNovos[r.resourceId] ?? r.estado} onChange={(e) => setEstadosNovos({ ...estadosNovos, [r.resourceId]: e.target.value })}>
-                {estadosDoRecurso(r.estado).map((e) => (
-                  <option key={e} value={e}>
-                    {e}
-                  </option>
+    </Painel>
+  );
+}
+
+/** O detalhe de um consentimento, como o Simulador devolve na leitura por consentId. */
+interface DetalheDoConsentimento extends Consentimento {
+  cliente?: string;
+  criadoEm?: string;
+  expiraEm?: string | null;
+  atualizadoEm?: string | null;
+  rejeitadoPor?: string | null;
+  razao?: string | null;
+  loteId?: string | null;
+  natureza?: string;
+}
+
+const ROTULO_DA_ACAO = { revogar: 'Revogar', aprovar: 'Aprovar alçada', recusar: 'Recusar alçada' } as const;
+
+/**
+ * A página de um consentimento (antes, a T44 inteira): o resumo, todas as permissões, os recursos com o estado de cada
+ * um e as ações do estado. Abre a partir da gaveta do cliente e volta para ela.
+ */
+function PaginaDoConsentimento({
+  perfil,
+  consentId,
+  documento,
+  podeAlterar,
+  voltar,
+}: {
+  perfil: PerfilDeTeste;
+  consentId: string;
+  documento: string;
+  podeAlterar: boolean;
+  voltar: () => void;
+}) {
+  const [leitura, setLeitura] = useState(0);
+  const [estado, setEstado] = useState<{ tipo: 'carregando' } | { tipo: 'erro'; problema: Problema } | { tipo: 'pronto'; c: DetalheDoConsentimento }>({ tipo: 'carregando' });
+  const [aviso, setAviso] = useState<string | null>(null);
+  const [acao, setAcao] = useState<'revogar' | 'aprovar' | 'recusar' | null>(null);
+  const [quem, setQuem] = useState<'cliente' | 'banco'>('cliente');
+  const [estadosNovos, setEstadosNovos] = useState<Record<string, string>>({});
+  useEffect(() => {
+    let vivo = true;
+    void pedir<DetalheDoConsentimento>(perfil, `/v1/simulador/consentimentos/${encodeURIComponent(consentId)}`).then((r) => {
+      if (!vivo) return;
+      setEstado(r.ok ? { tipo: 'pronto', c: r.dados } : { tipo: 'erro', problema: r.problema });
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [perfil, consentId, leitura]);
+  const depois = (texto: string) => {
+    setAviso(texto);
+    setEstadosNovos({});
+    setLeitura((n) => n + 1);
+  };
+  const c = estado.tipo === 'pronto' ? estado.c : null;
+  const recursos = c?.recursos ?? [];
+  return (
+    <>
+      <div className="topo-da-tela">
+        <div>
+          <p className="trilha">
+            <button type="button" className="link" onClick={voltar}>
+              ‹ Massa de dados · cliente {documento}
+            </button>
+          </p>
+          <h1>Consentimento {consentId}</h1>
+        </div>
+      </div>
+      <Aviso texto={aviso} />
+      {estado.tipo === 'carregando' && <Carregando />}
+      {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => setLeitura((n) => n + 1)} />}
+      {c && (
+        <>
+          <div className="bloco">
+            <dl className="ficha" aria-label="Resumo do consentimento">
+              <dt>Estado</dt>
+              <dd>{c.estado}</dd>
+              <dt>Banco</dt>
+              <dd>{c.banco}</dd>
+              <dt>Cliente</dt>
+              <dd>{c.cliente ?? documento}</dd>
+              <dt>Receptora</dt>
+              <dd>{c.receptora ?? 'Sem receptora fixa (vem do token)'}</dd>
+              <dt>Criado em</dt>
+              <dd>{c.criadoEm ? diaEHora(c.criadoEm) : '—'}</dd>
+              <dt>Expira em</dt>
+              <dd>{c.expiraEm ? diaEHora(c.expiraEm) : 'Sem prazo'}</dd>
+              {c.rejeitadoPor && (
+                <>
+                  <dt>Rejeitado por</dt>
+                  <dd>
+                    {c.rejeitadoPor}
+                    {c.razao ? ` · ${c.razao}` : ''}
+                  </dd>
+                </>
+              )}
+              {c.loteId && (
+                <>
+                  <dt>Lote</dt>
+                  <dd>{c.loteId}</dd>
+                </>
+              )}
+            </dl>
+            {podeAlterar && acoesDoConsentimento(c.estado).length > 0 && (
+              <div className="acoes">
+                {acoesDoConsentimento(c.estado).map((a) => (
+                  <button key={a} type="button" className={a === 'revogar' ? 'perigo' : undefined} onClick={() => setAcao(a)}>
+                    {ROTULO_DA_ACAO[a]}
+                  </button>
                 ))}
-              </select>
-            </div>
-          ))}
+              </div>
+            )}
+          </div>
+          <h2>Permissões ({(c.permissoes ?? []).length})</h2>
+          <ul className="etiquetas" aria-label="Permissões do consentimento">
+            {(c.permissoes ?? []).map((permissao) => (
+              <li key={permissao}>{permissao}</li>
+            ))}
+          </ul>
+          <h2>Recursos ({recursos.length})</h2>
+          {recursos.length === 0 ? (
+            <p className="vazio">Sem recursos neste consentimento.</p>
+          ) : (
+            <table className="tabela" aria-label="Recursos do consentimento">
+              <thead>
+                <tr>
+                  <th>Recurso</th>
+                  <th>Tipo</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recursos.map((r) => (
+                  <tr key={r.resourceId}>
+                    <th scope="row">{r.resourceId}</th>
+                    <td>{r.tipo ?? '—'}</td>
+                    <td>
+                      <select
+                        aria-label={`Estado de ${r.resourceId}`}
+                        disabled={!podeAlterar}
+                        value={estadosNovos[r.resourceId] ?? r.estado}
+                        onChange={(e) => setEstadosNovos({ ...estadosNovos, [r.resourceId]: e.target.value })}
+                      >
+                        {estadosDoRecurso(r.estado).map((e) => (
+                          <option key={e} value={e}>
+                            {e}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
           {podeAlterar && Object.keys(estadosNovos).length > 0 && (
             <Painel
               titulo="Mudar o estado dos recursos"
@@ -1210,25 +1361,46 @@ function ConsentimentosDoCliente({
               pronto
               fechar={() => setEstadosNovos({})}
               salvar={async (motivo) => {
-                for (const [resourceId, estado] of Object.entries(estadosNovos)) {
-                  const r = await escrever(perfil, 'PUT', `/v1/simulador/recursos/${encodeURIComponent(resourceId)}/estado`, { estado }, motivo);
+                for (const [resourceId, novo] of Object.entries(estadosNovos)) {
+                  const r = await escrever(perfil, 'PUT', `/v1/simulador/recursos/${encodeURIComponent(resourceId)}/estado`, { estado: novo }, motivo);
                   if (!r.ok) return r.problema;
                 }
-                await depois('Estado dos recursos mudado.');
+                depois('Estado dos recursos mudado.');
                 return null;
               }}
             >
               <p>{Object.keys(estadosNovos).length} recurso(s) com estado novo.</p>
             </Painel>
           )}
-          {Object.keys(estadosNovos).length === 0 && (
-            <div className="acoes">
-              <button type="button" onClick={() => setPainel(null)}>
-                Fechar
-              </button>
-            </div>
+          {acao && (
+            <Painel
+              titulo={`${acao === 'revogar' ? 'Revogar' : acao === 'aprovar' ? 'Aprovar alçada de' : 'Recusar alçada de'} ${consentId}`}
+              pronto
+              perigoso={acao === 'revogar'}
+              fechar={() => setAcao(null)}
+              salvar={async (motivo) => {
+                const id = encodeURIComponent(consentId);
+                const caminho = acao === 'revogar' ? `/v1/simulador/consentimentos/${id}/revogacao` : `/v1/simulador/consentimentos/${id}/alcada/${acao === 'aprovar' ? 'aprovacao' : 'recusa'}`;
+                const r = await escrever(perfil, 'POST', caminho, acao === 'revogar' && quem === 'banco' ? { motivo: 'fraude' } : {}, motivo);
+                if (!r.ok) return r.problema;
+                depois('Consentimento mudado.');
+                return null;
+              }}
+            >
+              {acao === 'revogar' ? (
+                <label className="campo">
+                  Quem revoga
+                  <select value={quem} onChange={(e) => setQuem(e.target.value as 'cliente' | 'banco')}>
+                    <option value="cliente">O cliente (USER)</option>
+                    <option value="banco">O banco, por suspeita de fraude (ASPSP)</option>
+                  </select>
+                </label>
+              ) : (
+                <p>A decisão do titular simulado na alçada múltipla do consentimento.</p>
+              )}
+            </Painel>
           )}
-        </PainelLateral>
+        </>
       )}
     </>
   );

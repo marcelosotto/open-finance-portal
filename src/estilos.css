@@ -99,6 +99,15 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .ficha dd { margin: 0; }
 .formulario.painel h3 { margin: 8px 0 0; font-size: 15px; }
 .embutido { display: grid; gap: 12px; border-top: 1px solid var(--borda); padding-top: 12px; }
+.banco-do-cliente { display: grid; gap: 8px; border-top: 1px solid var(--borda); padding-top: 12px; }
+.banco-do-cliente h4 { margin: 4px 0 0; font-size: 13px; color: var(--suave); text-transform: uppercase; letter-spacing: 0.04em; }
+.lista-de-consentimentos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista-de-consentimentos li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; min-width: 0; }
+.lista-de-consentimentos button, .lista-de-consentimentos span:first-child { overflow-wrap: anywhere; text-align: left; }
+button.link { border: 0; background: none; padding: 0; color: var(--primaria); text-decoration: underline; }
+.trilha { margin: 0 0 6px; }
+.etiquetas { list-style: none; margin: 8px 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.etiquetas li { background: var(--cinza-f); border-radius: 4px; padding: 3px 8px; font-size: 13px; font-family: ui-monospace, monospace; }
 .titulo-com-acao { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .carregando .esqueleto { height: 18px; background: var(--cinza-f); border-radius: 4px; margin: 10px 0; }
 .carregando .curto { width: 40%; }
