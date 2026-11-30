@@ -484,9 +484,13 @@ describe('página do consentimento (antiga T44)', () => {
     const ver = await abrirCliente('configuracao', u);
     await u.click(await within(ver).findByRole('button', { name: '+ Novo consentimento' }));
     const novo = screen.getByRole('complementary', { name: 'Novo consentimento' });
-    await u.click(await within(novo).findByLabelText('contas-saldos'));
+    expect(await within(novo).findByLabelText('contas-saldos')).toBeChecked();
+    await u.click(within(novo).getByRole('button', { name: 'Limpar' }));
+    expect(within(novo).getByRole('button', { name: 'Criar consentimento' })).toBeDisabled();
+    expect(within(novo).getByText('Marque ao menos uma permissão para criar o consentimento.')).toBeInTheDocument();
+    await u.click(within(novo).getByLabelText('contas-saldos'));
     await u.selectOptions(within(novo).getByLabelText('Prazo'), '6');
-    await u.click(within(novo).getByRole('button', { name: 'Salvar' }));
+    await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
     expect(await screen.findByText('Consentimento criado: urn:c3.')).toBeInTheDocument();
     expect(pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!.corpo).toEqual({
       cliente: '95000000080',

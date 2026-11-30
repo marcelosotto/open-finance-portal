@@ -1141,6 +1141,8 @@ function NovoConsentimento({
       setProblema(r.ok ? null : r.problema);
       setOpcoes(r.ok ? r.dados : null);
       setReceptora(r.ok ? (r.dados.receptoras[0]?.organisationId ?? '') : '');
+      // Abre com tudo o que o banco permite: quem quiser menos, desmarca.
+      setGrupos(r.ok ? r.dados.grupos.map((g) => g.nome) : []);
     });
     return () => {
       vivo = false;
@@ -1151,6 +1153,7 @@ function NovoConsentimento({
     <Painel
       titulo="Novo consentimento"
       pronto={permissoes.length > 0 && receptora.length > 0}
+      rotuloDoSalvar="Criar consentimento"
       fechar={fechar}
       salvar={async (motivo) => {
         const r = await escrever<{ consentId?: string }>(perfil, 'POST', '/v1/simulador/consentimentos', { cliente: documento, banco, receptora, permissoes, ...(prazo ? { prazoMeses: Number(prazo) } : {}) }, motivo);
@@ -1176,14 +1179,9 @@ function NovoConsentimento({
               ))}
             </select>
           </label>
-          <fieldset className="campo">
-            <legend>Permissões *</legend>
-            {opcoes.grupos.map((g) => (
-              <label key={g.nome}>
-                <input type="checkbox" checked={grupos.includes(g.nome)} onChange={() => setGrupos(grupos.includes(g.nome) ? grupos.filter((x) => x !== g.nome) : [...grupos, g.nome])} /> {g.nome}
-              </label>
-            ))}
-          </fieldset>
+          <Caixas legenda="Permissões *" catalogo={opcoes.grupos.map((g) => ({ codigo: g.nome, rotulo: g.nome }))} marcados={grupos} mudar={setGrupos} />
+          {permissoes.length === 0 && <p className="explicacao">Marque ao menos uma permissão para criar o consentimento.</p>}
+          {opcoes.receptoras.length === 0 && <p className="explicacao">Não há receptora cadastrada para este banco.</p>}
           <label className="campo">
             Prazo
             <select value={prazo} onChange={(e) => setPrazo(e.target.value)}>
