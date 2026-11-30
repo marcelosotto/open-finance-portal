@@ -108,6 +108,77 @@ describe('T43 massa de dados', () => {
     await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
   });
 
+  it('clientes: páginas, Ver com produtos e consentimentos, e busca por documento', async () => {
+    const pagina = (inicio: number) => ({
+      clientes: [{ documento: `9500000${String(inicio).padStart(4, '0')}`, tipo: 'PF', nome: `[HML] Cliente ${inicio}`, natureza: 'persistido', loteId: 'lote-0' }],
+      temMais: inicio === 0,
+    });
+    const pedidos = simulador({
+      'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
+        const corpo = p.corpo as { documento?: string; inicio?: number };
+        if (corpo.documento === '000') return { status: 404, corpo: { title: 'Não encontramos este item.', status: 404 } };
+        if (corpo.documento) {
+          return {
+            corpo: {
+              cliente: { documento: corpo.documento, tipo: 'PF', nome: '[HML] Elisa Prado', natureza: 'persistido', loteId: 'lote-0' },
+              recursos: [{ resourceId: 'r1', banco: 'banco-alfa', tipo: 'ACCOUNT', produto: 'contas', estado: 'AVAILABLE', perfil: 'cliente-comum', saldoInicial: 5000 }],
+              consentimentos: [CONSENTIMENTOS[0]],
+            },
+          };
+        }
+        return { corpo: pagina(corpo.inicio ?? 0) };
+      },
+    });
+    await entrar('engenharia', 'Massa de dados');
+    const u = userEvent.setup();
+    expect(await screen.findByRole('table', { name: 'Clientes fictícios' })).toHaveTextContent('95000000000');
+    const paginas = screen.getByRole('navigation', { name: 'Páginas de clientes' });
+    expect(paginas).toHaveTextContent('1 a 1');
+    expect(within(paginas).getByRole('button', { name: '‹ Anterior' })).toBeDisabled();
+    await u.click(within(paginas).getByRole('button', { name: 'Próxima ›' }));
+    expect(await screen.findByText('95000000050')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Páginas de clientes' })).toHaveTextContent('51 a 51');
+    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).at(-1)!.corpo).toEqual({ banco: 'banco-alfa', inicio: 50, quantidade: 50 });
+    expect(screen.getByRole('button', { name: 'Próxima ›' })).toBeDisabled();
+    await u.click(screen.getByRole('button', { name: '‹ Anterior' }));
+    expect(await screen.findByText('95000000000')).toBeInTheDocument();
+
+    expect(screen.getByRole('tab', { name: 'Clientes' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: /Adicionar produto/ })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Ver 95000000000' }));
+    const ver = await screen.findByRole('complementary', { name: 'Cliente 95000000000' });
+    expect(await within(ver).findByRole('table', { name: 'Produtos do cliente' })).toHaveTextContent('AVAILABLE');
+    expect(within(ver).getByRole('table', { name: 'Produtos do cliente' })).toHaveTextContent('R$');
+    expect(within(ver).getByRole('table', { name: 'Consentimentos do cliente' })).toHaveTextContent('urn:c1');
+    await u.click(within(ver).getByRole('button', { name: 'Fechar' }));
+
+    await u.type(screen.getByLabelText('Documento fictício'), '000');
+    await u.click(screen.getByRole('button', { name: 'Buscar cliente' }));
+    expect(await screen.findByText('Não encontramos este item.')).toBeInTheDocument();
+  });
+
+  it('clientes: Ver sem produto nem consentimento, e Adicionar produto a partir da gaveta', async () => {
+    simulador({
+      'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
+        const corpo = p.corpo as { documento?: string };
+        return corpo.documento
+          ? { corpo: { cliente: { documento: corpo.documento, natureza: 'persistido' } } }
+          : { corpo: { clientes: [{ documento: '95000000080', tipo: 'PF', nome: '[HML] Elisa Prado', natureza: 'persistido' }] } };
+      },
+    });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await screen.findByRole('table', { name: 'Clientes fictícios' });
+    expect(screen.queryByRole('navigation', { name: 'Páginas de clientes' })).not.toBeInTheDocument();
+    await u.type(screen.getByLabelText('Documento fictício'), '95000000080');
+    await u.click(screen.getByRole('button', { name: 'Buscar cliente' }));
+    const ver = await screen.findByRole('complementary', { name: 'Cliente 95000000080' });
+    expect(await within(ver).findByText('Este cliente ainda não tem produto.')).toBeInTheDocument();
+    expect(within(ver).getByText('Este cliente ainda não tem consentimento.')).toBeInTheDocument();
+    await u.click(within(ver).getByRole('button', { name: 'Adicionar produto' }));
+    expect(screen.getByRole('complementary', { name: 'Adicionar produto a 95000000080' })).toBeInTheDocument();
+  });
+
   it('lotes: novo lote igual entre os bancos e cancelar', async () => {
     const pedidos = simulador();
     await entrar('configuracao', 'Massa de dados');

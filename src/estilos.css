@@ -88,6 +88,16 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .erro-do-campo { color: var(--vermelho); margin: 0; }
 .linha-do-tempo { list-style: none; padding: 0; } .linha-do-tempo li { padding: 6px 0; border-bottom: 1px solid var(--borda); }
 .abas { display: flex; gap: 4px; margin: 12px 0; } .abas [aria-selected='true'] { border-color: var(--primaria); color: var(--primaria); }
+.abas .grupo-de-abas { display: flex; gap: 4px; align-items: center; }
+.abas .grupo-de-abas + .grupo-de-abas { margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--borda); }
+.abas .rotulo-do-grupo { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--suave); margin-right: 4px; }
+.busca-em-linha { display: flex; gap: 8px; align-items: flex-end; }
+.paginacao { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+.acoes-da-linha { display: flex; gap: 6px; }
+.ficha { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.ficha dt { color: var(--suave); }
+.ficha dd { margin: 0; }
+.formulario.painel h3 { margin: 8px 0 0; font-size: 15px; }
 .carregando .esqueleto { height: 18px; background: var(--cinza-f); border-radius: 4px; margin: 10px 0; }
 .carregando .curto { width: 40%; }
 

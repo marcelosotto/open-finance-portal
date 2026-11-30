@@ -80,6 +80,16 @@ interface Cliente {
   loteId?: string | null;
 }
 
+/** O detalhe de um cliente fictício: os produtos (recursos) e os consentimentos dele em cada banco. */
+interface DetalheDoCliente {
+  cliente: Cliente;
+  recursos?: { resourceId: string; banco: string; tipo: string; produto: string; estado: string; perfil: string; saldoInicial: number }[];
+  consentimentos?: { consentId: string; banco: string; estado: string }[];
+}
+
+/** Quantos clientes a aba Clientes mostra por página. */
+const CLIENTES_POR_PAGINA = 50;
+
 interface Lote {
   id: string;
   quantidade: number;
@@ -101,13 +111,19 @@ interface Massa {
   mundoVirtual: { total: number; semente: number } | null;
 }
 
-const ABAS_DA_MASSA = ['Clientes', 'Lotes', 'Distribuições', 'Mundo virtual', 'Ajustes', 'Limpeza'] as const;
+const ABAS_DE_CONSULTA = ['Clientes'] as const;
+const ABAS_DE_CONFIGURACAO = ['Lotes', 'Distribuições', 'Mundo virtual', 'Ajustes', 'Limpeza'] as const;
+type AbaDaMassa = (typeof ABAS_DE_CONSULTA)[number] | (typeof ABAS_DE_CONFIGURACAO)[number];
+const GRUPOS_DE_ABAS = [
+  ['Consultar', ABAS_DE_CONSULTA],
+  ['Configurar', ABAS_DE_CONFIGURACAO],
+] as const;
 
 /** T43 — Massa de dados do Simulador: resumo e uma aba por assunto, cada uma no padrão de cadastro. */
 export function MassaDoSimulador({ perfil, podeAlterar }: Props) {
   const massa = useBff<Massa>(perfil, '/v1/simulador/massa');
   const bancos = useBff<{ itens: { endereco: string; nome: string; situacao: string }[] }>(perfil, '/v1/simulador/bancos');
-  const [aba, setAba] = useState<(typeof ABAS_DA_MASSA)[number]>('Clientes');
+  const [aba, setAba] = useState<AbaDaMassa>('Clientes');
   const [aviso, setAviso] = useState<string | null>(null);
   const ativos = bancos.estado.tipo === 'pronto' ? bancos.estado.dados.itens.filter((b) => b.situacao === 'ativa') : [];
   const recarregar = async (texto: string) => {
@@ -127,11 +143,16 @@ export function MassaDoSimulador({ perfil, podeAlterar }: Props) {
             {massa.estado.dados.resumo.clientes} clientes · {massa.estado.dados.resumo.consentimentos} consentimentos · {massa.estado.dados.resumo.lotes} lotes ·
             mundo virtual: {massa.estado.dados.mundoVirtual ? `${massa.estado.dados.mundoVirtual.total} itens` : 'ainda não definido'}
           </p>
-          <div className="abas" role="tablist">
-            {ABAS_DA_MASSA.map((a) => (
-              <button key={a} type="button" role="tab" aria-selected={a === aba} onClick={() => setAba(a)}>
-                {a}
-              </button>
+          <div className="abas" role="tablist" aria-label="Partes da massa">
+            {GRUPOS_DE_ABAS.map(([grupo, abas]) => (
+              <div key={grupo} className="grupo-de-abas" role="presentation">
+                <span className="rotulo-do-grupo">{grupo}</span>
+                {abas.map((a) => (
+                  <button key={a} type="button" role="tab" aria-selected={a === aba} onClick={() => setAba(a)}>
+                    {a}
+                  </button>
+                ))}
+              </div>
             ))}
           </div>
           {aba === 'Clientes' && <Clientes perfil={perfil} podeAlterar={podeAlterar} bancos={ativos} perfis={massa.estado.dados.perfis} avisar={recarregar} />}
@@ -155,29 +176,34 @@ function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { banco
   const [banco, setBanco] = useState('');
   const escolhido = banco || bancos[0]?.endereco || '';
   const [versao, setVersao] = useState(0);
-  const [lista, setLista] = useState<{ chave: string; clientes: Cliente[] } | null>(null);
+  const [inicio, setInicio] = useState(0);
+  const [lista, setLista] = useState<{ chave: string; clientes: Cliente[]; temMais: boolean } | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
-  const [painel, setPainel] = useState<{ tipo: 'avulso' } | { tipo: 'produto'; cliente: Cliente } | null>(null);
+  const [painel, setPainel] = useState<{ tipo: 'avulso' } | { tipo: 'produto'; cliente: Cliente } | { tipo: 'ver'; documento: string } | null>(null);
+  const [documento, setDocumento] = useState('');
   const [tipo, setTipo] = useState('PF');
   const [perfilDeDados, setPerfilDeDados] = useState('');
   const [bancoDoPainel, setBancoDoPainel] = useState('');
   const [produto, setProduto] = useState<string>(PRODUTOS[0].codigo);
 
-  const chave = `${escolhido}:${versao}`;
+  const chave = `${escolhido}:${inicio}:${versao}`;
   useEffect(() => {
     if (!escolhido) {
       return;
     }
     let vivo = true;
-    void pedir<{ clientes: Cliente[] }>(perfil, '/v1/simulador/massa/clientes/consultas', { metodo: 'POST', corpo: { banco: escolhido, inicio: 0, quantidade: 50 } }).then((r) => {
+    void pedir<{ clientes: Cliente[]; temMais?: boolean }>(perfil, '/v1/simulador/massa/clientes/consultas', {
+      metodo: 'POST',
+      corpo: { banco: escolhido, inicio, quantidade: CLIENTES_POR_PAGINA },
+    }).then((r) => {
       if (!vivo) return;
       setProblema(r.ok ? null : r.problema);
-      if (r.ok) setLista({ chave, clientes: r.dados.clientes ?? [] });
+      if (r.ok) setLista({ chave, clientes: r.dados.clientes ?? [], temMais: r.dados.temMais === true });
     });
     return () => {
       vivo = false;
     };
-  }, [perfil, escolhido, chave]);
+  }, [perfil, escolhido, inicio, chave]);
 
   const abrir = (novo: typeof painel) => {
     setPainel(novo);
@@ -189,7 +215,13 @@ function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { banco
       <div className="acoes">
         <label className="campo">
           Banco
-          <select value={escolhido} onChange={(e) => setBanco(e.target.value)}>
+          <select
+            value={escolhido}
+            onChange={(e) => {
+              setBanco(e.target.value);
+              setInicio(0);
+            }}
+          >
             {bancos.map((b) => (
               <option key={b.endereco} value={b.endereco}>
                 {b.nome}
@@ -197,6 +229,22 @@ function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { banco
             ))}
           </select>
         </label>
+        <form
+          className="busca-em-linha"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            abrir({ tipo: 'ver', documento: documento.trim() });
+          }}
+        >
+          <label className="campo">
+            Documento fictício
+            <input value={documento} onChange={(e) => setDocumento(e.target.value)} inputMode="numeric" />
+          </label>
+          <button type="submit" disabled={!documento.trim()}>
+            Buscar cliente
+          </button>
+        </form>
         {podeAlterar && (
           <button type="button" onClick={() => abrir({ tipo: 'avulso' })}>
             + Cliente avulso
@@ -205,7 +253,7 @@ function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { banco
       </div>
       {problema && <ProblemaNaTela problema={problema} />}
       {!problema && lista?.chave !== chave && <Carregando />}
-      {lista?.chave === chave && lista.clientes.length === 0 && <p className="vazio">Ainda não há massa neste banco. Crie um lote ou um cliente avulso.</p>}
+      {lista?.chave === chave && lista.clientes.length === 0 && inicio === 0 && <p className="vazio">Ainda não há massa neste banco. Crie um lote ou um cliente avulso.</p>}
       {lista?.chave === chave && lista.clientes.length > 0 && (
         <table className="tabela" aria-label="Clientes fictícios">
           <thead>
@@ -215,7 +263,7 @@ function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { banco
               <th>Nome</th>
               <th>Natureza</th>
               <th>Lote</th>
-              {podeAlterar && <th>Ações</th>}
+              <th>Ações</th>
             </tr>
           </thead>
           <tbody>
@@ -226,17 +274,41 @@ function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { banco
                 <td>{c.nome}</td>
                 <td>{c.natureza}</td>
                 <td>{c.loteId ?? '—'}</td>
-                {podeAlterar && (
-                  <td>
+                <td className="acoes-da-linha">
+                  <button type="button" aria-label={`Ver ${c.documento}`} onClick={() => abrir({ tipo: 'ver', documento: c.documento })}>
+                    Ver
+                  </button>
+                  {podeAlterar && (
                     <button type="button" disabled={c.natureza === 'virtual'} aria-label={`Adicionar produto a ${c.documento}`} onClick={() => abrir({ tipo: 'produto', cliente: c })}>
                       Adicionar produto
                     </button>
-                  </td>
-                )}
+                  )}
+                </td>
               </tr>
             ))}
           </tbody>
         </table>
+      )}
+      {lista?.chave === chave && (inicio > 0 || lista.temMais) && (
+        <nav className="paginacao" aria-label="Páginas de clientes">
+          <button type="button" disabled={inicio === 0} onClick={() => setInicio(Math.max(0, inicio - CLIENTES_POR_PAGINA))}>
+            ‹ Anterior
+          </button>
+          <span>{lista.clientes.length > 0 ? `${inicio + 1} a ${inicio + lista.clientes.length}` : 'Sem clientes nesta página'}</span>
+          <button type="button" disabled={!lista.temMais} onClick={() => setInicio(inicio + CLIENTES_POR_PAGINA)}>
+            Próxima ›
+          </button>
+        </nav>
+      )}
+      {painel?.tipo === 'ver' && (
+        <DetalheDoClienteNoPainel
+          key={painel.documento}
+          perfil={perfil}
+          documento={painel.documento}
+          podeAdicionar={podeAlterar}
+          adicionar={(c) => abrir({ tipo: 'produto', cliente: c })}
+          fechar={() => setPainel(null)}
+        />
       )}
       {painel?.tipo === 'avulso' && (
         <Painel
@@ -308,6 +380,126 @@ function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { banco
       )}
     </>
   );
+}
+
+/** A gaveta "Ver" de um cliente fictício: quem é, os produtos e os consentimentos, lidos do Simulador pelo BFF. */
+function DetalheDoClienteNoPainel({
+  perfil,
+  documento,
+  podeAdicionar,
+  adicionar,
+  fechar,
+}: {
+  perfil: PerfilDeTeste;
+  documento: string;
+  podeAdicionar: boolean;
+  adicionar: (cliente: Cliente) => void;
+  fechar: () => void;
+}) {
+  const [detalhe, setDetalhe] = useState<DetalheDoCliente | null>(null);
+  const [problema, setProblema] = useState<Problema | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    void pedir<DetalheDoCliente>(perfil, '/v1/simulador/massa/clientes/consultas', { metodo: 'POST', corpo: { documento } }).then((r) => {
+      if (!vivo) return;
+      setProblema(r.ok ? null : r.problema);
+      if (r.ok) setDetalhe(r.dados);
+    });
+    return () => {
+      vivo = false;
+    };
+  }, [perfil, documento]);
+  const cliente = detalhe?.cliente;
+  const recursos = detalhe?.recursos ?? [];
+  const consentimentos = detalhe?.consentimentos ?? [];
+  return (
+    <PainelLateral titulo={`Cliente ${documento}`} fechar={fechar}>
+      <h2>Cliente {documento}</h2>
+      {problema && <ProblemaNaTela problema={problema} />}
+      {!problema && !detalhe && <Carregando />}
+      {cliente && (
+        <>
+          <dl className="ficha">
+            <dt>Nome</dt>
+            <dd>{cliente.nome ?? '—'}</dd>
+            <dt>Tipo</dt>
+            <dd>{cliente.tipo ?? '—'}</dd>
+            <dt>Natureza</dt>
+            <dd>{cliente.natureza ?? '—'}</dd>
+            <dt>Lote</dt>
+            <dd>{cliente.loteId ?? '—'}</dd>
+          </dl>
+          <h3>Produtos ({recursos.length})</h3>
+          {recursos.length === 0 ? (
+            <p className="vazio">Este cliente ainda não tem produto.</p>
+          ) : (
+            <table className="tabela" aria-label="Produtos do cliente">
+              <thead>
+                <tr>
+                  <th>Produto</th>
+                  <th>Banco</th>
+                  <th>Estado</th>
+                  <th>Perfil</th>
+                  <th>Saldo inicial</th>
+                </tr>
+              </thead>
+              <tbody>
+                {recursos.map((r) => (
+                  <tr key={r.resourceId}>
+                    <th scope="row" title={r.resourceId}>
+                      {r.produto} <span className="explicacao">{r.tipo}</span>
+                    </th>
+                    <td>{r.banco}</td>
+                    <td>{r.estado}</td>
+                    <td>{r.perfil}</td>
+                    <td>{formatarReais(r.saldoInicial)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+          <h3>Consentimentos ({consentimentos.length})</h3>
+          {consentimentos.length === 0 ? (
+            <p className="vazio">Este cliente ainda não tem consentimento.</p>
+          ) : (
+            <table className="tabela" aria-label="Consentimentos do cliente">
+              <thead>
+                <tr>
+                  <th>Consentimento</th>
+                  <th>Banco</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody>
+                {consentimentos.map((c) => (
+                  <tr key={c.consentId}>
+                    <th scope="row">{c.consentId}</th>
+                    <td>{c.banco}</td>
+                    <td>{c.estado}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
+        </>
+      )}
+      <div className="acoes">
+        <button type="button" onClick={fechar}>
+          Fechar
+        </button>
+        {podeAdicionar && cliente && cliente.natureza !== 'virtual' && (
+          <button type="button" onClick={() => adicionar({ ...cliente, documento })}>
+            Adicionar produto
+          </button>
+        )}
+      </div>
+    </PainelLateral>
+  );
+}
+
+/** Um valor em reais, no formato brasileiro; sem valor, um traço. */
+function formatarReais(valor: number | null | undefined): string {
+  return typeof valor === 'number' ? valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '—';
 }
 
 function Lotes({ perfil, podeAlterar, distribuicoes, bancos, avisar }: Aba & { distribuicoes: Distribuicao[]; bancos: Banco[] }) {
