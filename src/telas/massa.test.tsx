@@ -79,6 +79,41 @@ const motivo = async (u: ReturnType<typeof userEvent.setup>, painel: HTMLElement
   u.type(within(painel).getByLabelText('Motivo da mudança'), texto);
 
 describe('T43 massa de dados', () => {
+  it('cliente avulso: sem a caixa, só o cliente; e as falhas do consentimento viram aviso', async () => {
+    let opcoes: unknown = { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422, detail: 'cliente sem produto' } };
+    let criar: unknown = { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422 } };
+    const pedidos = simulador({ 'POST /v1/simulador/consentimentos/opcoes': () => opcoes, 'POST /v1/simulador/consentimentos': () => criar });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    const novo = async () => {
+      await u.click(await screen.findByRole('button', { name: '+ Cliente avulso' }));
+      return screen.getByRole('complementary', { name: 'Novo cliente avulso' });
+    };
+    let painel = await novo();
+    await u.click(within(painel).getByLabelText(/Criar também um consentimento/));
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Cliente criado: documento 95000000999.')).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url.startsWith('/v1/simulador/consentimentos'))).toBe(false);
+
+    const falha = async (texto: string) => {
+      painel = await novo();
+      if (!within(painel).getByLabelText(/Criar também um consentimento/).matches(':checked')) await u.click(within(painel).getByLabelText(/Criar também um consentimento/));
+      await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+      expect(await screen.findByText(`Cliente criado: documento 95000000999. O consentimento não foi criado (${texto}); crie pela página do cliente.`)).toBeInTheDocument();
+    };
+    await falha('cliente sem produto');
+    opcoes = { corpo: { grupos: [], receptoras: [{ organisationId: 'r', nome: 'R' }] } };
+    await falha('o banco não oferece permissões para os produtos do cliente');
+    opcoes = { corpo: { grupos: [{ nome: 'g', permissoes: ['ACCOUNTS_READ'] }], receptoras: [] } };
+    await falha('não há receptora cadastrada');
+    opcoes = { corpo: { grupos: [{ nome: 'g', permissoes: ['ACCOUNTS_READ'] }], receptoras: [{ organisationId: 'r', nome: 'R' }] } };
+    await falha('O Simulador recusou o pedido.');
+    criar = { status: 201, corpo: {} };
+    painel = await novo();
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Cliente criado: documento 95000000999. Consentimento criado.')).toBeInTheDocument();
+  });
+
   it('resumo, clientes e cliente avulso com motivo', async () => {
     const pedidos = simulador();
     await entrar('configuracao', 'Massa de dados');
@@ -93,10 +128,19 @@ describe('T43 massa de dados', () => {
     await u.selectOptions(within(painel).getByLabelText(/Perfil de dados/), 'sem-movimento');
     await motivo(u, painel);
     await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
-    expect(await screen.findByText('Cliente criado: documento 95000000999.')).toBeInTheDocument();
+    expect(await screen.findByText('Cliente criado: documento 95000000999. Consentimento criado: urn:c3.')).toBeInTheDocument();
     const criar = pedidos.find((p) => p.url === '/v1/simulador/massa/clientes')!;
     expect(criar.corpo).toEqual({ tipo: 'PJ', bancos: ['banco-alfa'], perfil: 'sem-movimento' });
     expect(criar.cabecalhos['X-Motivo']).toBe('massa%20para%20o%20teste%20de%20carga');
+    const consentimento = pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!;
+    expect(consentimento.corpo).toEqual({
+      cliente: '95000000999',
+      banco: 'banco-alfa',
+      receptora: 'hml-p-receptora-padrao',
+      permissoes: ['ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ'],
+      prazoMeses: 12,
+    });
+    expect(consentimento.cabecalhos['X-Motivo']).toBe('massa%20para%20o%20teste%20de%20carga');
 
     await u.click(screen.getByRole('button', { name: 'Ver 95000000080' }));
     await u.click(await screen.findByRole('button', { name: '+ Adicionar produto' }));

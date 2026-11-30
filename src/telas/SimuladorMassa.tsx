@@ -209,6 +209,7 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
               podeAlterar={podeAlterar}
               bancos={ativos}
               perfis={massa.estado.dados.perfis}
+              podeCriarConsentimento={consentimentos.alterar}
               avisar={recarregar}
               abrirCliente={setCliente}
             />
@@ -235,11 +236,13 @@ function Clientes({
   podeAlterar,
   bancos,
   perfis,
+  podeCriarConsentimento,
   avisar,
   abrirCliente,
 }: Aba & {
   bancos: Banco[];
   perfis: { nome: string }[];
+  podeCriarConsentimento: boolean;
   abrirCliente: (documento: string) => void;
 }) {
   const [banco, setBanco] = useState('');
@@ -253,6 +256,7 @@ function Clientes({
   const [tipo, setTipo] = useState('PF');
   const [perfilDeDados, setPerfilDeDados] = useState('');
   const [bancoDoPainel, setBancoDoPainel] = useState('');
+  const [comConsentimento, setComConsentimento] = useState(true);
 
   const chave = `${escolhido}:${inicio}:${versao}`;
   useEffect(() => {
@@ -371,8 +375,12 @@ function Clientes({
           salvar={async (motivo) => {
             const r = await escrever<{ cliente?: { documento: string } }>(perfil, 'POST', '/v1/simulador/massa/clientes', { tipo, bancos: [bancoDoPainel], perfil: perfilDeDados || undefined }, motivo);
             if (!r.ok) return r.problema;
+            const criado = r.dados.cliente?.documento;
+            const texto = `Cliente criado: documento ${criado ?? 'gerado pelo Simulador'}.`;
+            // O Simulador cria o avulso sem consentimento (UC06); o portal cria o consentimento logo em seguida.
+            const consentimento = podeCriarConsentimento && comConsentimento && criado ? await consentimentoCompleto(perfil, criado, bancoDoPainel, motivo) : '';
             setVersao((v) => v + 1);
-            await avisar(`Cliente criado: documento ${r.dados.cliente?.documento ?? 'gerado pelo Simulador'}.`);
+            await avisar(consentimento ? `${texto} ${consentimento}` : texto);
             return null;
           }}
         >
@@ -405,6 +413,12 @@ function Clientes({
             </select>
           </label>
           <p className="explicacao">O documento é sempre gerado pelo Simulador.</p>
+          {podeCriarConsentimento && (
+            <label className="opcao">
+              <input type="checkbox" checked={comConsentimento} onChange={(e) => setComConsentimento(e.target.checked)} />
+              Criar também um consentimento neste banco, com todas as permissões, a primeira receptora e prazo de 12 meses
+            </label>
+          )}
         </Painel>
       )}
     </>
@@ -1115,6 +1129,24 @@ interface Consentimento {
   recursos?: { resourceId: string; estado: string; tipo?: string }[];
 }
 
+type OpcoesDoConsentimento = { grupos: { nome: string; permissoes: string[] }[]; receptoras: { organisationId: string; nome: string }[] };
+
+/**
+ * Cria, para o cliente no banco, um consentimento com tudo o que o banco oferece: as permissões de todos os grupos, a
+ * primeira receptora e 12 meses. Devolve a frase para o aviso, de sucesso ou de falha; o cliente já existe nos dois casos.
+ */
+async function consentimentoCompleto(perfil: PerfilDeTeste, documento: string, banco: string, motivo: string): Promise<string> {
+  const falhou = (porque: string) => `O consentimento não foi criado (${porque}); crie pela página do cliente.`;
+  const o = await pedir<OpcoesDoConsentimento>(perfil, '/v1/simulador/consentimentos/opcoes', { metodo: 'POST', corpo: { cliente: documento, banco } });
+  if (!o.ok) return falhou(o.problema.detail ?? o.problema.title);
+  const permissoes = [...new Set(o.dados.grupos.flatMap((g) => g.permissoes))];
+  const receptora = o.dados.receptoras[0]?.organisationId;
+  if (!receptora || permissoes.length === 0) return falhou(receptora ? 'o banco não oferece permissões para os produtos do cliente' : 'não há receptora cadastrada');
+  const r = await escrever<{ consentId?: string }>(perfil, 'POST', '/v1/simulador/consentimentos', { cliente: documento, banco, receptora, permissoes, prazoMeses: 12 }, motivo);
+  if (!r.ok) return falhou(r.problema.detail ?? r.problema.title);
+  return `Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}.`;
+}
+
 /** "+ Novo consentimento" de um cliente num banco: a receptora e as permissões vêm das opções do banco. */
 function NovoConsentimento({
   perfil,
@@ -1129,7 +1161,7 @@ function NovoConsentimento({
   fechar: () => void;
   criado: (texto: string) => void;
 }) {
-  const [opcoes, setOpcoes] = useState<{ grupos: { nome: string; permissoes: string[] }[]; receptoras: { organisationId: string; nome: string }[] } | null>(null);
+  const [opcoes, setOpcoes] = useState<OpcoesDoConsentimento | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [grupos, setGrupos] = useState<string[]>([]);
   const [receptora, setReceptora] = useState('');
