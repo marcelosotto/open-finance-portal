@@ -246,7 +246,8 @@ function Clientes({
   abrirCliente: (documento: string) => void;
 }) {
   const [banco, setBanco] = useState('');
-  const escolhido = banco || bancos[0]?.endereco || '';
+  // Vazio é "Todos os bancos": o Simulador lista os clientes sem filtrar por banco.
+  const escolhido = banco;
   const [versao, setVersao] = useState(0);
   const [inicio, setInicio] = useState(0);
   const [lista, setLista] = useState<{ chave: string; clientes: Cliente[]; temMais: boolean } | null>(null);
@@ -260,13 +261,10 @@ function Clientes({
 
   const chave = `${escolhido}:${inicio}:${versao}`;
   useEffect(() => {
-    if (!escolhido) {
-      return;
-    }
     let vivo = true;
     void pedir<{ clientes: Cliente[]; temMais?: boolean }>(perfil, '/v1/simulador/massa/clientes/consultas', {
       metodo: 'POST',
-      corpo: { banco: escolhido, inicio, quantidade: CLIENTES_POR_PAGINA },
+      corpo: { ...(escolhido ? { banco: escolhido } : {}), inicio, quantidade: CLIENTES_POR_PAGINA },
     }).then((r) => {
       if (!vivo) return;
       setProblema(r.ok ? null : r.problema);
@@ -279,7 +277,7 @@ function Clientes({
 
   const abrir = (novo: typeof painel) => {
     setPainel(novo);
-    setBancoDoPainel(escolhido);
+    setBancoDoPainel(escolhido || bancos[0]?.endereco || '');
   };
 
   return (
@@ -294,6 +292,7 @@ function Clientes({
               setInicio(0);
             }}
           >
+            <option value="">Todos os bancos</option>
             {bancos.map((b) => (
               <option key={b.endereco} value={b.endereco}>
                 {b.nome}
@@ -325,7 +324,7 @@ function Clientes({
       </div>
       {problema && <ProblemaNaTela problema={problema} />}
       {!problema && lista?.chave !== chave && <Carregando />}
-      {lista?.chave === chave && lista.clientes.length === 0 && inicio === 0 && <p className="vazio">Ainda não há massa neste banco. Crie um lote ou um cliente avulso.</p>}
+      {lista?.chave === chave && lista.clientes.length === 0 && inicio === 0 && <p className="vazio">{escolhido ? 'Ainda não há massa neste banco.' : 'Ainda não há massa.'} Crie um lote ou um cliente avulso.</p>}
       {lista?.chave === chave && lista.clientes.length > 0 && (
         <table className="tabela" aria-label="Clientes fictícios">
           <thead>

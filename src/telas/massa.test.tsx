@@ -179,7 +179,7 @@ describe('T43 massa de dados', () => {
     await u.click(within(paginas).getByRole('button', { name: 'Próxima ›' }));
     expect(await screen.findByText('95000000050')).toBeInTheDocument();
     expect(screen.getByRole('navigation', { name: 'Páginas de clientes' })).toHaveTextContent('51 a 51');
-    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).at(-1)!.corpo).toEqual({ banco: 'banco-alfa', inicio: 50, quantidade: 50 });
+    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).at(-1)!.corpo).toEqual({ inicio: 50, quantidade: 50 });
     expect(screen.getByRole('button', { name: 'Próxima ›' })).toBeDisabled();
     await u.click(screen.getByRole('button', { name: '‹ Anterior' }));
     expect(await screen.findByText('95000000000')).toBeInTheDocument();
@@ -468,7 +468,7 @@ describe('T43 massa de dados', () => {
   });
 
   it('vazios e erro', async () => {
-    simulador({
+    const pedidos = simulador({
       'POST /v1/simulador/massa/clientes/consultas': { corpo: { clientes: [] } },
       'GET /v1/simulador/massa/lotes': { corpo: { itens: [] } },
       'GET /v1/simulador/massa': { corpo: { ...MASSA, distribuicoes: [], mundoVirtual: { total: 10, semente: 1 } } },
@@ -476,7 +476,13 @@ describe('T43 massa de dados', () => {
     });
     await entrar('configuracao', 'Massa de dados');
     const u = userEvent.setup();
+    expect(await screen.findByText('Ainda não há massa. Crie um lote ou um cliente avulso.')).toBeInTheDocument();
+    await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
     expect(await screen.findByText('Ainda não há massa neste banco. Crie um lote ou um cliente avulso.')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).map((p) => p.corpo)).toEqual([
+      { inicio: 0, quantidade: 50 },
+      { banco: 'banco-gama', inicio: 0, quantidade: 50 },
+    ]);
     await u.click(screen.getByRole('tab', { name: 'Lotes' }));
     expect(await screen.findByText('Nenhum lote ainda.')).toBeInTheDocument();
     await u.click(screen.getByRole('tab', { name: 'Distribuições' }));
