@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { pedir } from '../api/bff';
 import type { Cor, Problema } from '../api/tipos';
 import { semaforo } from '../logica/cores';
+import { marcar } from '../logica/cadastros';
 import type { PerfilDeTeste } from '../logica/perfis';
 
 /** Ícone e palavra, nunca só a cor (RNF10). */
@@ -136,5 +137,28 @@ export function PainelLateral({ titulo, fechar, role, children }: { titulo: stri
     >
       {children}
     </aside>
+  );
+}
+
+/** Caixas de marcar de um catálogo, com "marcar todos" e "limpar". */
+export function Caixas({ legenda, catalogo, marcados, mudar }: { legenda: string; catalogo: readonly { codigo: string; rotulo: string }[]; marcados: string[]; mudar: (m: string[]) => void }) {
+  return (
+    <fieldset>
+      <legend>{legenda}</legend>
+      <div className="acoes">
+        <button type="button" onClick={() => mudar(catalogo.map((c) => c.codigo))}>
+          Marcar todos
+        </button>
+        <button type="button" onClick={() => mudar([])}>
+          Limpar
+        </button>
+      </div>
+      {catalogo.map((c) => (
+        <label key={c.codigo} className="opcao">
+          <input type="checkbox" checked={marcados.includes(c.codigo)} onChange={(e) => mudar(marcar(catalogo, marcados, c.codigo, e.target.checked))} />
+          {c.rotulo}
+        </label>
+      ))}
+    </fieldset>
   );
 }

@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { pedir } from '../api/bff';
 import type { Problema } from '../api/tipos';
-import { Carregando, PainelLateral, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
+import { Caixas, Carregando, PainelLateral, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
 import { diaEHora } from '../logica/datas';
 import { cabecalhoDoMotivo, conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
@@ -435,7 +435,7 @@ function PaginaDoCliente({
   voltar: () => void;
 }) {
   const [produtoNoBanco, setProdutoNoBanco] = useState<string | null>(null);
-  const [produto, setProduto] = useState<string>(PRODUTOS[0].codigo);
+  const [produtos, setProdutos] = useState<string[]>([]);
   const [detalhe, setDetalhe] = useState<DetalheDoCliente | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [leitura, setLeitura] = useState(0);
@@ -567,13 +567,29 @@ function PaginaDoCliente({
       )}
       {produtoNoBanco !== null && (
         <Painel
-          titulo={`Adicionar produto a ${documento}`}
-          pronto={produtoNoBanco.length > 0}
-          fechar={() => setProdutoNoBanco(null)}
+          titulo={`Adicionar produtos a ${documento}`}
+          pronto={produtoNoBanco.length > 0 && produtos.length > 0}
+          rotuloDoSalvar={produtos.length > 1 ? `Adicionar ${produtos.length} produtos` : 'Adicionar produto'}
+          fechar={() => {
+            setProdutoNoBanco(null);
+            setProdutos([]);
+          }}
           salvar={async (motivo) => {
-            const r = await escrever(perfil, 'POST', '/v1/simulador/massa/clientes/produtos', { documento, banco: produtoNoBanco, produto }, motivo);
-            if (!r.ok) return r.problema;
-            setAviso('Produto adicionado.');
+            // O BFF recebe um produto por pedido: vão um a um, e o primeiro recusado para o resto.
+            const feitos: string[] = [];
+            for (const codigo of produtos) {
+              const r = await escrever(perfil, 'POST', '/v1/simulador/massa/clientes/produtos', { documento, banco: produtoNoBanco, produto: codigo }, motivo);
+              if (!r.ok) {
+                if (feitos.length > 0) {
+                  setProdutos(produtos.filter((p) => !feitos.includes(p)));
+                  setLeitura((n) => n + 1);
+                }
+                return r.problema;
+              }
+              feitos.push(codigo);
+            }
+            setAviso(feitos.length > 1 ? `${feitos.length} produtos adicionados.` : 'Produto adicionado.');
+            setProdutos([]);
             setLeitura((n) => n + 1);
             return null;
           }}
@@ -592,16 +608,7 @@ function PaginaDoCliente({
             O produto é do cliente naquele banco, não de um consentimento. Todo consentimento do cliente nesse banco passa a mostrá-lo, se as permissões cobrirem o
             tipo do produto.
           </p>
-          <label className="campo">
-            Produto *
-            <select value={produto} onChange={(e) => setProduto(e.target.value)}>
-              {PRODUTOS.map((p) => (
-                <option key={p.codigo} value={p.codigo}>
-                  {p.rotulo}
-                </option>
-              ))}
-            </select>
-          </label>
+          <Caixas legenda="Produtos *" catalogo={PRODUTOS} marcados={produtos} mudar={setProdutos} />
         </Painel>
       )}
       {novoNoBanco !== null && (

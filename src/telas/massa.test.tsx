@@ -100,12 +100,16 @@ describe('T43 massa de dados', () => {
 
     await u.click(screen.getByRole('button', { name: 'Ver 95000000080' }));
     await u.click(await screen.findByRole('button', { name: '+ Adicionar produto' }));
-    const produto = screen.getByRole('complementary', { name: 'Adicionar produto a 95000000080' });
-    await u.selectOptions(within(produto).getByLabelText(/Produto/), 'cartoes');
+    const produto = screen.getByRole('complementary', { name: 'Adicionar produtos a 95000000080' });
+    await u.click(within(produto).getByLabelText('Contas'));
+    await u.click(within(produto).getByLabelText('Cartão de crédito'));
     await motivo(u, produto);
-    await u.click(within(produto).getByRole('button', { name: 'Salvar' }));
-    expect(await screen.findByText('Produto adicionado.')).toBeInTheDocument();
-    expect(pedidos.find((p) => p.url.endsWith('/produtos'))!.corpo).toEqual({ documento: '95000000080', banco: 'banco-alfa', produto: 'cartoes' });
+    await u.click(within(produto).getByRole('button', { name: 'Adicionar 2 produtos' }));
+    expect(await screen.findByText('2 produtos adicionados.')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/produtos')).map((p) => p.corpo)).toEqual([
+      { documento: '95000000080', banco: 'banco-alfa', produto: 'contas' },
+      { documento: '95000000080', banco: 'banco-alfa', produto: 'cartoes' },
+    ]);
     await u.click(screen.getByRole('button', { name: '‹ Voltar para a lista de clientes' }));
     await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
   });
@@ -179,13 +183,40 @@ describe('T43 massa de dados', () => {
     const ver = await screen.findByRole('region', { name: 'Cliente 95000000080' });
     expect(await within(ver).findByText('Este cliente ainda não tem produto nem consentimento.')).toBeInTheDocument();
     await u.click(within(ver).getByRole('button', { name: '+ Adicionar produto' }));
-    const produto = screen.getByRole('complementary', { name: 'Adicionar produto a 95000000080' });
+    const produto = screen.getByRole('complementary', { name: 'Adicionar produtos a 95000000080' });
     await u.selectOptions(within(produto).getByLabelText(/Banco/), 'banco-gama');
-    await u.click(within(produto).getByRole('button', { name: 'Salvar' }));
+    expect(within(produto).getByRole('button', { name: 'Adicionar produto' })).toBeDisabled();
+    await u.click(within(produto).getByRole('button', { name: 'Marcar todos' }));
+    await u.click(within(produto).getByRole('button', { name: 'Limpar' }));
+    await u.click(within(produto).getByLabelText('Contas'));
+    await u.click(within(produto).getByLabelText('Câmbio'));
+    await u.click(within(produto).getByLabelText('Câmbio'));
+    await u.click(within(produto).getByRole('button', { name: 'Adicionar produto' }));
     expect(await screen.findByText('Produto adicionado.')).toBeInTheDocument();
     const enviado = pedidos.find((p) => p.url.endsWith('/produtos'))!;
     expect(enviado.corpo).toEqual({ documento: '95000000080', banco: 'banco-gama', produto: 'contas' });
     expect(decodeURIComponent(enviado.cabecalhos['X-Motivo']!)).toBe('Mudança de teste feita pelo portal, sem motivo informado.');
+  });
+
+  it('clientes: vários produtos, e o recusado fica marcado com o erro', async () => {
+    const pedidos = simulador({
+      'POST /v1/simulador/massa/clientes/produtos': (p: PedidoFeito) =>
+        (p.corpo as { produto: string }).produto === 'cambio'
+          ? { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422, detail: 'o banco não oferece câmbio' } }
+          : { status: 201, corpo: {} },
+    });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Ver 95000000080' }));
+    await u.click(await screen.findByRole('button', { name: '+ Adicionar produto' }));
+    const produto = screen.getByRole('complementary', { name: 'Adicionar produtos a 95000000080' });
+    await u.click(within(produto).getByLabelText('Contas'));
+    await u.click(within(produto).getByLabelText('Câmbio'));
+    await u.click(within(produto).getByRole('button', { name: 'Adicionar 2 produtos' }));
+    expect(await within(produto).findByText('o banco não oferece câmbio')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/produtos'))).toHaveLength(2);
+    expect(within(produto).getByLabelText('Contas')).not.toBeChecked();
+    expect(within(produto).getByLabelText('Câmbio')).toBeChecked();
   });
 
   it('lotes: novo lote igual entre os bancos e cancelar', async () => {
