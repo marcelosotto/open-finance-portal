@@ -99,7 +99,7 @@ describe('T32 configuração do Coletor', () => {
     const teto = within(form).getByLabelText(/Teto da coleta/);
     await u.clear(teto);
     await u.type(teto, '25');
-    expect(within(form).getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    expect(within(form).getByRole('button', { name: 'Salvar' })).toBeEnabled();
     await u.type(within(form).getByLabelText('Motivo da mudança'), 'mais folga para a coleta');
     await u.click(within(form).getByRole('button', { name: 'Salvar' }));
 
@@ -276,6 +276,17 @@ describe('T33 transmissoras', () => {
     expect(within(painel).getByText(ALFA)).toBeInTheDocument();
     expect(within(painel).getByText('ativa')).toBeInTheDocument();
     await u.click(within(painel).getByRole('button', { name: 'Fechar' }));
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
+  it('o painel lateral recebe o foco ao abrir e fecha com Esc', async () => {
+    coletor();
+    await entrar('engenharia', 'Instituições e endpoints');
+    await screen.findByRole('table', { name: 'Transmissoras' });
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'Ver Banco Alfa' }));
+    expect(screen.getByRole('complementary', { name: 'Ver Banco Alfa' })).toHaveFocus();
+    await u.keyboard('{Escape}');
     expect(screen.queryByRole('complementary')).toBeNull();
   });
 

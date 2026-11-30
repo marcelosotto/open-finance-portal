@@ -1,4 +1,4 @@
-import { PRODUTOS, acoesDoConsentimento, dividirIgual, estadosDoRecurso, situacaoDoLote, total } from './simulador';
+import { PRODUTOS, acoesDoConsentimento, dividirIgual, estadosDoRecurso, gruposDosProdutos, situacaoDoLote, total } from './simulador';
 
 describe('massa e consentimentos do Simulador (T43, T44)', () => {
   it('tem os 12 produtos oficiais', () => {
@@ -28,5 +28,16 @@ describe('massa e consentimentos do Simulador (T43, T44)', () => {
     expect(situacaoDoLote('concluido')).toBe('Concluído');
     expect(situacaoDoLote('parcial')).toBe('Parcial');
     expect(situacaoDoLote('outra')).toBe('outra');
+  });
+});
+
+describe('grupos de permissão dos produtos', () => {
+  const grupos = ['cadastro-identificacao', 'cadastro-complementar', 'contas-saldos', 'contas-transacoes', 'cartoes-faturas', 'operacoes-de-credito', 'investimentos', 'cambio'];
+  it('cadastro sempre, e os grupos de cada produto', () => {
+    expect(gruposDosProdutos(grupos, [])).toEqual(['cadastro-identificacao', 'cadastro-complementar']);
+    expect(gruposDosProdutos(grupos, ['contas', 'emprestimos'])).toEqual(['cadastro-identificacao', 'cadastro-complementar', 'contas-saldos', 'contas-transacoes', 'operacoes-de-credito']);
+    expect(gruposDosProdutos(grupos, ['tesouro-direto', 'cambio', 'cartoes'])).toEqual(['cadastro-identificacao', 'cadastro-complementar', 'cartoes-faturas', 'investimentos', 'cambio']);
+    expect(gruposDosProdutos(['outro'], ['outro'])).toEqual(['outro']);
+    expect(PRODUTOS.every((p) => gruposDosProdutos(grupos, [p.codigo]).length > 2)).toBe(true);
   });
 });

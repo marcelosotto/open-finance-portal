@@ -10,6 +10,8 @@ desenha o que o BFF devolve.
 ## Situação
 Repositório novo. As specs seguem a sequência do back-office (`docs/07-gerenciamento/sequencia-de-specs.md`):
 `001-casca-e-situacao` (casca, T00, busca e coleta) e `002-simulador` (T40 a T42 e a auditoria T53; precisa da spec 004 do BFF).
+A `008-ajustes-de-layout-e-massa` registra os ajustes de uso: menu com rolagem própria, painéis em gaveta, motivo
+opcional e a massa do Simulador com a página do cliente e a do consentimento (a T44 saiu do menu).
 
 ## Como rodar
 - Portões (tipos, testes de componente com cobertura e build), num contêiner do Node:

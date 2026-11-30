@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { pedir } from '../api/bff';
 import type { Cor, Problema } from '../api/tipos';
 import { semaforo } from '../logica/cores';
+import { marcar } from '../logica/cadastros';
 import type { PerfilDeTeste } from '../logica/perfis';
 
 /** Ícone e palavra, nunca só a cor (RNF10). */
@@ -108,5 +109,56 @@ export function Topo({ titulo, explicacao, extra }: { titulo: string; explicacao
       </div>
       {extra}
     </header>
+  );
+}
+
+/**
+ * O painel lateral dos cadastros (Ver, Novo, Alterar): abre por cima da tela, encostado à direita, com rolagem
+ * própria, em vez de aparecer no fim da página. Recebe o foco ao abrir e fecha com Esc.
+ */
+export function PainelLateral({ titulo, fechar, role, children }: { titulo: string; fechar: () => void; role?: 'dialog'; children: ReactNode }) {
+  const painel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    painel.current?.focus();
+  }, []);
+  return (
+    <aside
+      ref={painel}
+      className="formulario painel"
+      role={role}
+      aria-label={titulo}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          e.stopPropagation();
+          fechar();
+        }
+      }}
+    >
+      {children}
+    </aside>
+  );
+}
+
+/** Caixas de marcar de um catálogo, com "marcar todos" e "limpar". */
+export function Caixas({ legenda, catalogo, marcados, mudar }: { legenda: string; catalogo: readonly { codigo: string; rotulo: string }[]; marcados: string[]; mudar: (m: string[]) => void }) {
+  return (
+    <fieldset>
+      <legend>{legenda}</legend>
+      <div className="acoes">
+        <button type="button" onClick={() => mudar(catalogo.map((c) => c.codigo))}>
+          Marcar todos
+        </button>
+        <button type="button" onClick={() => mudar([])}>
+          Limpar
+        </button>
+      </div>
+      {catalogo.map((c) => (
+        <label key={c.codigo} className="opcao">
+          <input type="checkbox" checked={marcados.includes(c.codigo)} onChange={(e) => mudar(marcar(catalogo, marcados, c.codigo, e.target.checked))} />
+          {c.rotulo}
+        </label>
+      ))}
+    </fieldset>
   );
 }

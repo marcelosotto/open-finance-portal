@@ -19,12 +19,12 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
   distribuição salva, pelo nome.
 - Q: A limpeza? → A: "Ver o que será apagado" mostra a contagem sem pedir motivo; depois, a caixa "Entendi que isso
   não pode ser desfeito", o motivo e o botão vermelho "Apagar".
-- Q: A T44? → A: Pede o documento do cliente fictício e lista os consentimentos dele; "Recursos" lê o detalhe do
+- Q: A T44? → A: (Revisto na spec 008: a T44 saiu do menu; o consentimento virou página dentro da massa, aberta pelo cliente.) Pede o documento do cliente fictício e lista os consentimentos dele; "Recursos" lê o detalhe do
   consentimento; as ações seguem o estado (revogar; aprovar ou recusar a alçada).
 - Q: A T45? → A: A lista sem credenciais; na criação, a faixa com usuário e senha até "Já copiei".
 
 ## Requisitos *(obrigatório)*
-- **FR-001**: Toda escrita DEVE mandar o motivo em `X-Motivo`; o erro do BFF aparece no painel, que continua aberto.
+- **FR-001**: Toda escrita DEVE mandar o motivo em `X-Motivo` (opcional na tela desde a spec 008); o erro do BFF aparece no painel, que continua aberto.
 - **FR-002**: A Engenharia vê as telas sem os botões de mudar.
 - **FR-003**: As credenciais de teste só aparecem na faixa da criação.
 

@@ -55,3 +55,25 @@ export function situacaoDoLote(situacao: string): string {
       return situacao;
   }
 }
+
+/** O grupo de permissões que cobre cada produto do Simulador. */
+const GRUPO_DO_PRODUTO: Record<string, string> = {
+  contas: 'contas',
+  cartoes: 'cartoes',
+  emprestimos: 'operacoes-de-credito',
+  financiamentos: 'operacoes-de-credito',
+  adiantamentos: 'operacoes-de-credito',
+  'direitos-creditorios': 'operacoes-de-credito',
+  investimentos: 'investimentos',
+  fundos: 'investimentos',
+  'renda-variavel': 'investimentos',
+  'renda-fixa-credito': 'investimentos',
+  'tesouro-direto': 'investimentos',
+  cambio: 'cambio',
+};
+
+/** Dos grupos que o banco oferece, os que cobrem os produtos escolhidos; o cadastro do cliente vai sempre. */
+export function gruposDosProdutos(grupos: readonly string[], produtos: readonly string[]): string[] {
+  const raizes = ['cadastro', ...produtos.map((p) => GRUPO_DO_PRODUTO[p] ?? p)];
+  return grupos.filter((g) => raizes.some((r) => g === r || g.startsWith(`${r}-`)));
+}

@@ -1,10 +1,10 @@
 import type { Problema } from '../api/tipos';
 import { Carregando, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
 import { diaEHora } from '../logica/datas';
-import { conferirMotivo } from '../logica/motivo';
+import { MOTIVO_PADRAO, conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
 
-/** O motivo da mudança, obrigatório (RN35); o "Salvar" só liga com ele. */
+/** O motivo da mudança (RN35), opcional na tela: sem ele, o portal manda um motivo padrão. */
 export function CampoDoMotivo({ motivo, mudar }: { motivo: string; mudar: (m: string) => void }) {
   const erro = conferirMotivo(motivo);
   return (
@@ -13,6 +13,7 @@ export function CampoDoMotivo({ motivo, mudar }: { motivo: string; mudar: (m: st
         Motivo da mudança
         <textarea value={motivo} onChange={(e) => mudar(e.target.value)} rows={2} maxLength={1000} />
       </label>
+      <span className="explicacao">Opcional. Sem motivo, o portal registra "{MOTIVO_PADRAO}"</span>
       {motivo.length > 0 && erro && <span className="erro-do-campo">{erro}</span>}
     </>
   );

@@ -30,9 +30,10 @@ button:disabled { cursor: not-allowed; opacity: 0.55; }
 button[type='submit'], .acoes button:first-child, .copiar button { background: var(--primaria); color: #fff; border-color: var(--primaria); }
 button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--primaria); outline-offset: 2px; }
 
-.casca { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
+/* A casca ocupa a janela inteira: o menu e a área rolam cada um por conta própria, e a página não rola. */
+.casca { display: grid; grid-template-columns: 248px 1fr; height: 100vh; height: 100dvh; overflow: hidden; }
 .casca.menu-fechado { grid-template-columns: 56px 1fr; }
-.menu-lateral { background: var(--menu); color: var(--menu-texto); padding: 8px; }
+.menu-lateral { background: var(--menu); color: var(--menu-texto); padding: 8px; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
 .menu-lateral ul { list-style: none; margin: 0; padding: 0; }
 .menu-lateral li ul { margin: 2px 0 10px; }
 .menu-lateral .grupo { display: block; padding: 10px 8px 4px; font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; opacity: 0.7; }
@@ -40,8 +41,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .menu-lateral button.ativo, .menu-lateral button:hover { background: var(--menu-ativo); color: #fff; }
 .menu-lateral .alternar-menu { width: auto; font-size: 18px; margin-bottom: 8px; }
 
-.area { display: flex; flex-direction: column; min-width: 0; }
-.barra-do-topo { display: flex; align-items: center; gap: 16px; background: var(--painel); border-bottom: 1px solid var(--borda); padding: 10px 20px; }
+.area { display: flex; flex-direction: column; min-width: 0; min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+.barra-do-topo { position: sticky; top: 0; z-index: 10; flex-shrink: 0; display: flex; align-items: center; gap: 16px; background: var(--painel); border-bottom: 1px solid var(--borda); padding: 10px 20px; }
 .barra-do-topo .produto { font-weight: 600; margin-right: auto; }
 .seletor-de-perfil { display: flex; gap: 8px; align-items: center; color: var(--suave); font-size: 14px; }
 .usuario { color: var(--suave); font-size: 14px; }
@@ -74,11 +75,43 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .formulario { display: grid; gap: 12px; max-width: 560px; }
 .formulario fieldset { border: 0; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 14px; }
 .formulario legend { font-weight: 600; margin-bottom: 6px; }
+.formulario fieldset > .acoes { flex-basis: 100%; margin-top: 0; }
+/* O painel lateral (Ver, Novo, Alterar) abre por cima da tela, encostado à direita, com rolagem própria. */
+.formulario.painel { position: fixed; top: 0; right: 0; bottom: 0; z-index: 20; width: min(600px, calc(100vw - 56px)); max-width: none; align-content: start; overflow-y: auto; overscroll-behavior: contain; border-radius: 0; border-width: 0 0 0 1px; padding: 20px 24px; box-shadow: -8px 0 24px rgba(22, 32, 46, 0.18); }
+.formulario.painel:focus { outline: none; }
+/* Os campos nunca passam da largura do painel, mesmo com uma opção ou um texto comprido. */
+.formulario.painel { grid-template-columns: minmax(0, 1fr); overflow-x: hidden; }
+.formulario.painel fieldset, .formulario.painel .campo { min-width: 0; }
+.formulario.painel input, .formulario.painel select, .formulario.painel textarea { max-width: 100%; min-width: 0; }
+.formulario.painel h2 { margin: 0; }
 .campo { display: grid; gap: 4px; }
 .campo input, .campo select { padding: 7px 9px; border: 1px solid var(--borda); border-radius: 4px; font: inherit; }
 .erro-do-campo { color: var(--vermelho); margin: 0; }
 .linha-do-tempo { list-style: none; padding: 0; } .linha-do-tempo li { padding: 6px 0; border-bottom: 1px solid var(--borda); }
 .abas { display: flex; gap: 4px; margin: 12px 0; } .abas [aria-selected='true'] { border-color: var(--primaria); color: var(--primaria); }
+.abas .grupo-de-abas { display: flex; gap: 4px; align-items: center; }
+.abas .grupo-de-abas + .grupo-de-abas { margin-left: 12px; padding-left: 16px; border-left: 1px solid var(--borda); }
+.abas .rotulo-do-grupo { font-size: 12px; text-transform: uppercase; letter-spacing: 0.06em; color: var(--suave); margin-right: 4px; }
+.busca-em-linha { display: flex; gap: 8px; align-items: flex-end; }
+.paginacao { display: flex; gap: 12px; align-items: center; margin-top: 12px; }
+.acoes-da-linha { display: flex; gap: 6px; }
+.ficha { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
+.ficha dt { color: var(--suave); }
+.ficha dd { margin: 0; }
+.formulario.painel h3 { margin: 8px 0 0; font-size: 15px; }
+.banco-do-cliente h3 { margin: 8px 0 0; font-size: 17px; }
+.ficha.bloco { margin: 12px 0; }
+.embutido { display: grid; gap: 12px; border-top: 1px solid var(--borda); padding-top: 12px; }
+.banco-do-cliente { display: grid; gap: 8px; border-top: 1px solid var(--borda); padding-top: 12px; }
+.banco-do-cliente h4 { margin: 4px 0 0; font-size: 13px; color: var(--suave); text-transform: uppercase; letter-spacing: 0.04em; }
+.lista-de-consentimentos { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.lista-de-consentimentos li { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline; min-width: 0; }
+.lista-de-consentimentos button, .lista-de-consentimentos span:first-child { overflow-wrap: anywhere; text-align: left; }
+button.link { border: 0; background: none; padding: 0; color: var(--primaria); text-decoration: underline; }
+.trilha { margin: 0 0 6px; }
+.etiquetas { list-style: none; margin: 8px 0 16px; padding: 0; display: flex; flex-wrap: wrap; gap: 6px; }
+.etiquetas li { background: var(--cinza-f); border-radius: 4px; padding: 3px 8px; font-size: 13px; font-family: ui-monospace, monospace; }
+.titulo-com-acao { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .carregando .esqueleto { height: 18px; background: var(--cinza-f); border-radius: 4px; margin: 10px 0; }
 .carregando .curto { width: 40%; }
 
@@ -92,7 +125,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
   background: var(--amarelo-f);
   color: var(--amarelo);
 }
-button.perigo {
+button.perigo, .acoes button.perigo:first-child {
   background: var(--vermelho);
   border-color: var(--vermelho);
   color: #fff;

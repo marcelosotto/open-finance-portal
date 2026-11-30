@@ -22,7 +22,7 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
   é fixo); reage com o Coletor de verdade coletando do Simulador.
 - Q: Quem muda? → A: Só quem tem a ação `alterar` na tela, pelo `GET /v1/eu` (Configuração). A Engenharia vê sem os
   botões de mudar.
-- Q: Como fica o motivo? → A: Campo obrigatório no painel, de 10 a 1000 caracteres, enviado em `X-Motivo`; o
+- Q: Como fica o motivo? → A: (Revisto na spec 008: o campo passou a ser opcional e o portal completa o texto.) Campo obrigatório no painel, de 10 a 1000 caracteres, enviado em `X-Motivo`; o
   painel lê o item antes e manda a versão em `If-Match`. Erro do BFF (412, 422) mostra o `title` (e o `detail` do
   Simulador, quando vier).
 
@@ -38,7 +38,7 @@ Na T42, Caio marca ou desmarca as anomalias de um banco, com motivo, e salva.
 T41 lista os perfis de comportamento e de massa; T53 lista quem mudou o quê, quando, antes, depois e por quê.
 
 ### Casos de borda
-- Sem motivo: o botão "Salvar" fica desligado e a frase "Escreva o motivo da mudança" aparece.
+- Sem motivo: (revisto na spec 008) o Salvar fica ligado e o portal manda um motivo padrão.
 - Alguém mudou antes (412): a frase do BFF e "Recarregar".
 - Simulador fora (503) ou ausente (404): a frase do BFF no lugar da lista.
 

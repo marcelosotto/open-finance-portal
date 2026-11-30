@@ -41,7 +41,13 @@ function simulador(extra: Record<string, unknown> = {}) {
     'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
       const corpo = p.corpo as { documento?: string };
       return corpo.documento
-        ? { corpo: { cliente: { documento: corpo.documento }, consentimentos: CONSENTIMENTOS } }
+        ? {
+            corpo: {
+              cliente: { documento: corpo.documento },
+              recursos: [{ resourceId: 'r1', banco: 'banco-alfa', tipo: 'ACCOUNT', produto: 'contas', estado: 'AVAILABLE', perfil: 'cliente-comum', saldoInicial: 5000 }],
+              consentimentos: CONSENTIMENTOS,
+            },
+          }
         : { corpo: { clientes: [{ documento: '95000000080', tipo: 'PF', nome: '[HML] Elisa Prado', natureza: 'persistido', loteId: 'lote-0' }] } };
     },
     'POST /v1/simulador/massa/clientes': { status: 201, corpo: { cliente: { documento: '95000000999' } } },
@@ -79,6 +85,51 @@ const motivo = async (u: ReturnType<typeof userEvent.setup>, painel: HTMLElement
   u.type(within(painel).getByLabelText('Motivo da mudança'), texto);
 
 describe('T43 massa de dados', () => {
+  it('cliente avulso: sem a caixa, só o cliente; e as falhas do consentimento viram aviso', async () => {
+    let opcoes: unknown = { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422, detail: 'cliente sem produto' } };
+    let criar: unknown = { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422 } };
+    const pedidos = simulador({ 'POST /v1/simulador/consentimentos/opcoes': () => opcoes, 'POST /v1/simulador/consentimentos': () => criar });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    const novo = async () => {
+      await u.click(await screen.findByRole('button', { name: '+ Cliente avulso' }));
+      return screen.getByRole('complementary', { name: 'Novo cliente avulso' });
+    };
+    let painel = await novo();
+    await u.click(within(painel).getByLabelText(/Criar também um consentimento/));
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Cliente criado: documento 95000000999.')).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url.startsWith('/v1/simulador/consentimentos'))).toBe(false);
+
+    const falha = async (texto: string) => {
+      painel = await novo();
+      if (!within(painel).getByLabelText(/Criar também um consentimento/).matches(':checked')) await u.click(within(painel).getByLabelText(/Criar também um consentimento/));
+      await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+      expect(await screen.findByText(`Cliente criado: documento 95000000999. O consentimento não foi criado (${texto}); crie pela página do cliente.`)).toBeInTheDocument();
+    };
+    await falha('cliente sem produto');
+    opcoes = { corpo: { grupos: [], receptoras: [{ organisationId: 'r', nome: 'R' }] } };
+    await falha('o banco não oferece permissões para os produtos do cliente');
+    opcoes = { corpo: { grupos: [{ nome: 'contas-saldos', permissoes: ['ACCOUNTS_READ'] }], receptoras: [] } };
+    await falha('não há receptora cadastrada');
+    opcoes = {
+      corpo: {
+        grupos: [
+          { nome: 'contas-saldos', permissoes: ['ACCOUNTS_READ'] },
+          { nome: 'cartoes-faturas', permissoes: ['CREDIT_CARDS_ACCOUNTS_READ'] },
+        ],
+        receptoras: [{ organisationId: 'r', nome: 'R' }],
+      },
+    };
+    await falha('O Simulador recusou o pedido.');
+    criar = { status: 201, corpo: {} };
+    painel = await novo();
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    expect(await screen.findByText('Cliente criado: documento 95000000999. Consentimento criado.')).toBeInTheDocument();
+    // O cliente só tem conta no banco: o consentimento não pede as permissões de cartão.
+    expect(pedidos.filter((p) => p.url === '/v1/simulador/consentimentos').at(-1)!.corpo).toMatchObject({ permissoes: ['ACCOUNTS_READ'] });
+  });
+
   it('resumo, clientes e cliente avulso com motivo', async () => {
     const pedidos = simulador();
     await entrar('configuracao', 'Massa de dados');
@@ -93,19 +144,196 @@ describe('T43 massa de dados', () => {
     await u.selectOptions(within(painel).getByLabelText(/Perfil de dados/), 'sem-movimento');
     await motivo(u, painel);
     await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
-    expect(await screen.findByText('Cliente criado: documento 95000000999.')).toBeInTheDocument();
+    expect(await screen.findByText('Cliente criado: documento 95000000999. Consentimento criado: urn:c3.')).toBeInTheDocument();
     const criar = pedidos.find((p) => p.url === '/v1/simulador/massa/clientes')!;
     expect(criar.corpo).toEqual({ tipo: 'PJ', bancos: ['banco-alfa'], perfil: 'sem-movimento' });
     expect(criar.cabecalhos['X-Motivo']).toBe('massa%20para%20o%20teste%20de%20carga');
+    const consentimento = pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!;
+    expect(consentimento.corpo).toEqual({
+      cliente: '95000000999',
+      banco: 'banco-alfa',
+      receptora: 'hml-p-receptora-padrao',
+      permissoes: ['ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ'],
+      prazoMeses: 12,
+    });
+    expect(consentimento.cabecalhos['X-Motivo']).toBe('massa%20para%20o%20teste%20de%20carga');
 
-    await u.click(screen.getByRole('button', { name: 'Adicionar produto a 95000000080' }));
-    const produto = screen.getByRole('complementary', { name: 'Adicionar produto a 95000000080' });
-    await u.selectOptions(within(produto).getByLabelText(/Produto/), 'cartoes');
-    await motivo(u, produto);
-    await u.click(within(produto).getByRole('button', { name: 'Salvar' }));
-    expect(await screen.findByText('Produto adicionado.')).toBeInTheDocument();
-    expect(pedidos.find((p) => p.url.endsWith('/produtos'))!.corpo).toEqual({ documento: '95000000080', banco: 'banco-alfa', produto: 'cartoes' });
+    await u.click(screen.getByRole('button', { name: 'Ver 95000000080' }));
+    expect(await screen.findByRole('button', { name: '+ Novo consentimento' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Adicionar produto/ })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: '‹ Voltar para a lista de clientes' }));
     await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
+  });
+
+  it('clientes: páginas, Ver agrupado por banco, e busca por documento', async () => {
+    const pagina = (inicio: number) => ({
+      clientes: [{ documento: `9500000${String(inicio).padStart(4, '0')}`, tipo: 'PF', nome: `[HML] Cliente ${inicio}`, natureza: 'persistido', loteId: 'lote-0' }],
+      temMais: inicio === 0,
+    });
+    const pedidos = simulador({
+      'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
+        const corpo = p.corpo as { documento?: string; inicio?: number };
+        if (corpo.documento === '000') return { status: 404, corpo: { title: 'Não encontramos este item.', status: 404 } };
+        if (corpo.documento) {
+          return {
+            corpo: {
+              cliente: { documento: corpo.documento, tipo: 'PF', nome: '[HML] Elisa Prado', natureza: 'persistido', loteId: 'lote-0' },
+              recursos: [{ resourceId: 'r1', banco: 'banco-alfa', tipo: 'ACCOUNT', produto: 'contas', estado: 'AVAILABLE', perfil: 'cliente-comum', saldoInicial: 5000 }],
+              consentimentos: [CONSENTIMENTOS[0]],
+            },
+          };
+        }
+        return { corpo: pagina(corpo.inicio ?? 0) };
+      },
+    });
+    await entrar('engenharia', 'Massa de dados');
+    const u = userEvent.setup();
+    expect(await screen.findByRole('table', { name: 'Clientes fictícios' })).toHaveTextContent('95000000000');
+    const paginas = screen.getByRole('navigation', { name: 'Páginas de clientes' });
+    expect(paginas).toHaveTextContent('1 a 1');
+    expect(within(paginas).getByRole('button', { name: '‹ Anterior' })).toBeDisabled();
+    await u.click(within(paginas).getByRole('button', { name: 'Próxima ›' }));
+    expect(await screen.findByText('95000000050')).toBeInTheDocument();
+    expect(screen.getByRole('navigation', { name: 'Páginas de clientes' })).toHaveTextContent('51 a 51');
+    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).at(-1)!.corpo).toEqual({ inicio: 50, quantidade: 50 });
+    expect(screen.getByRole('button', { name: 'Próxima ›' })).toBeDisabled();
+    await u.click(screen.getByRole('button', { name: '‹ Anterior' }));
+    expect(await screen.findByText('95000000000')).toBeInTheDocument();
+
+    expect(screen.getByRole('tab', { name: 'Clientes' })).toHaveAttribute('aria-selected', 'true');
+    expect(screen.queryByRole('button', { name: /Adicionar produto/ })).not.toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Ver 95000000000' }));
+    const ver = await screen.findByRole('region', { name: 'Cliente 95000000000' });
+    const alfa = await within(ver).findByRole('region', { name: 'No Banco Alfa' });
+    expect(within(alfa).getByRole('table', { name: 'Produtos no Banco Alfa' })).toHaveTextContent('R$');
+    expect(within(alfa).getByRole('list', { name: 'Consentimentos no Banco Alfa' })).toHaveTextContent('urn:c1');
+    expect(within(ver).queryByRole('button', { name: /Adicionar produto|Novo consentimento/ })).not.toBeInTheDocument();
+    await u.click(within(ver).getByRole('button', { name: '‹ Voltar para a lista de clientes' }));
+    expect(screen.getByRole('table', { name: 'Clientes fictícios' })).toHaveTextContent('95000000000');
+
+    await u.type(screen.getByLabelText('Documento fictício'), '000');
+    await u.click(screen.getByRole('button', { name: 'Buscar cliente' }));
+    expect(await screen.findByText('Não encontramos este item.')).toBeInTheDocument();
+  });
+
+  it('novo consentimento cria os produtos no banco escolhido e leva só eles', async () => {
+    const recursos: { resourceId: string; banco: string; tipo: string; produto: string }[] = [
+      { resourceId: 'velha', banco: 'banco-gama', tipo: 'ACCOUNT', produto: 'contas' },
+    ];
+    const TIPOS: Record<string, string> = { contas: 'ACCOUNT', cartoes: 'CREDIT_CARD_ACCOUNT', emprestimos: 'LOAN' };
+    const pedidos = simulador({
+      'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
+        const corpo = p.corpo as { documento?: string };
+        return corpo.documento
+          ? { corpo: { cliente: { documento: corpo.documento, natureza: 'persistido' }, recursos } }
+          : { corpo: { clientes: [{ documento: '95000000080', tipo: 'PF', nome: '[HML] Elisa Prado', natureza: 'persistido' }] } };
+      },
+      'POST /v1/simulador/massa/clientes/produtos': (p: PedidoFeito) => {
+        const { banco, produto } = p.corpo as { banco: string; produto: string };
+        recursos.push({ resourceId: `nova-${produto}`, banco, tipo: TIPOS[produto]!, produto });
+        return { status: 201, corpo: {} };
+      },
+      'POST /v1/simulador/consentimentos/opcoes': {
+        corpo: {
+          grupos: [
+            { nome: 'cadastro-identificacao', permissoes: ['CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ'] },
+            { nome: 'contas-saldos', permissoes: ['ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ'] },
+            { nome: 'cartoes-faturas', permissoes: ['CREDIT_CARDS_ACCOUNTS_READ', 'CREDIT_CARDS_ACCOUNTS_BILLS_READ'] },
+            { nome: 'operacoes-de-credito', permissoes: ['LOANS_READ'] },
+          ],
+          receptoras: [{ organisationId: 'hml-p-receptora-padrao', nome: 'Instituição A' }],
+        },
+      },
+    });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await screen.findByRole('table', { name: 'Clientes fictícios' });
+    await u.type(screen.getByLabelText('Documento fictício'), '95000000080');
+    await u.click(screen.getByRole('button', { name: 'Buscar cliente' }));
+    const ver = await screen.findByRole('region', { name: 'Cliente 95000000080' });
+    await within(ver).findByRole('region', { name: 'No Banco Gama' });
+    await u.click(within(ver).getByRole('button', { name: '+ Novo consentimento' }));
+    const novo = screen.getByRole('complementary', { name: 'Novo consentimento' });
+    await u.selectOptions(within(novo).getByLabelText(/Banco/), 'banco-gama');
+    expect(await within(novo).findByLabelText('cadastro-identificacao')).toBeChecked();
+    expect(within(novo).getByLabelText('contas-saldos')).not.toBeChecked();
+    expect(within(novo).getByRole('button', { name: 'Criar consentimento' })).toBeDisabled();
+    expect(within(novo).getByText('Marque ao menos um produto para criar o consentimento.')).toBeInTheDocument();
+    await u.click(await within(novo).findByLabelText('Contas (já tem)'));
+    await u.click(within(novo).getByLabelText('Cartão de crédito'));
+    await u.click(within(novo).getByLabelText('Empréstimos'));
+    await u.click(within(novo).getByLabelText('Empréstimos'));
+    expect(within(novo).getByLabelText('contas-saldos')).toBeChecked();
+    expect(within(novo).getByLabelText('cartoes-faturas')).toBeChecked();
+    expect(within(novo).getByLabelText('operacoes-de-credito')).not.toBeChecked();
+    await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
+    expect(await screen.findByText('Consentimento criado: urn:c3, com 2 produtos (1 que o cliente já tinha).')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/produtos')).map((p) => p.corpo)).toEqual([{ documento: '95000000080', banco: 'banco-gama', produto: 'cartoes' }]);
+    const enviado = pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!;
+    expect(enviado.corpo).toEqual({
+      cliente: '95000000080',
+      banco: 'banco-gama',
+      receptora: 'hml-p-receptora-padrao',
+      permissoes: ['CUSTOMERS_PERSONAL_IDENTIFICATIONS_READ', 'ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ', 'CREDIT_CARDS_ACCOUNTS_READ', 'CREDIT_CARDS_ACCOUNTS_BILLS_READ'],
+      contas: ['velha'],
+      cartoes: ['nova-cartoes'],
+      prazoMeses: 12,
+    });
+    expect(decodeURIComponent(enviado.cabecalhos['X-Motivo']!)).toBe('Mudança de teste feita pelo portal, sem motivo informado.');
+  });
+
+  it('novo consentimento: produto recusado, consentimento recusado e o Salvar de novo', async () => {
+    let consentimento: unknown = { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422, detail: 'receptora inexistente' } };
+    let leituraFalha = false;
+    const recursos: { resourceId: string; banco: string; tipo: string; produto: string }[] = [];
+    const pedidos = simulador({
+      'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
+        const corpo = p.corpo as { documento?: string };
+        if (corpo.documento && leituraFalha) return { status: 503, corpo: { title: 'O Simulador não respondeu.', status: 503 } };
+        return corpo.documento
+          ? { corpo: { cliente: { documento: corpo.documento, natureza: 'persistido' }, recursos: [...recursos] } }
+          : { corpo: { clientes: [{ documento: '95000000080', tipo: 'PF', natureza: 'persistido' }] } };
+      },
+      'POST /v1/simulador/massa/clientes/produtos': (p: PedidoFeito) => {
+        const { banco, produto } = p.corpo as { banco: string; produto: string };
+        if (produto === 'cambio') return { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422, detail: 'o banco não oferece câmbio' } };
+        recursos.push({ resourceId: `nova-${produto}`, banco, tipo: 'ACCOUNT', produto });
+        return { status: 201, corpo: {} };
+      },
+      'POST /v1/simulador/consentimentos': () => consentimento,
+    });
+    await entrar('configuracao', 'Massa de dados');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('button', { name: 'Ver 95000000080' }));
+    await u.click(await screen.findByRole('button', { name: '+ Novo consentimento' }));
+    const novo = screen.getByRole('complementary', { name: 'Novo consentimento' });
+    await u.click(await within(novo).findByLabelText('Contas'));
+    await u.click(within(novo).getByLabelText('Câmbio'));
+    await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
+    expect(await within(novo).findByText('o banco não oferece câmbio')).toBeInTheDocument();
+    expect(within(novo).getByText(/Já separados para este consentimento: contas/)).toBeInTheDocument();
+    expect(within(novo).getByLabelText('Contas')).not.toBeChecked();
+    expect(within(novo).getByLabelText('Câmbio')).toBeChecked();
+    expect(within(novo).getByLabelText(/Banco/)).toBeDisabled();
+
+    await u.click(within(novo).getByLabelText('Câmbio'));
+    await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
+    expect(await within(novo).findByText('receptora inexistente')).toBeInTheDocument();
+    consentimento = { status: 201, corpo: {} };
+    await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
+    expect(await screen.findByText('Consentimento criado, com 1 produto.')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/produtos'))).toHaveLength(2);
+    expect(pedidos.filter((p) => p.url === '/v1/simulador/consentimentos').map((p) => (p.corpo as { contas?: string[] }).contas)).toEqual([
+      ['nova-contas'],
+      ['nova-contas'],
+    ]);
+
+    leituraFalha = true;
+    await u.click(screen.getByRole('button', { name: '+ Novo consentimento' }));
+    const outro = screen.getByRole('complementary', { name: 'Novo consentimento' });
+    await u.click(await within(outro).findByLabelText('Contas'));
+    await u.click(within(outro).getByRole('button', { name: 'Criar consentimento' }));
+    expect(await within(outro).findByText('O Simulador não respondeu.')).toBeInTheDocument();
   });
 
   it('lotes: novo lote igual entre os bancos e cancelar', async () => {
@@ -256,7 +484,7 @@ describe('T43 massa de dados', () => {
   });
 
   it('vazios e erro', async () => {
-    simulador({
+    const pedidos = simulador({
       'POST /v1/simulador/massa/clientes/consultas': { corpo: { clientes: [] } },
       'GET /v1/simulador/massa/lotes': { corpo: { itens: [] } },
       'GET /v1/simulador/massa': { corpo: { ...MASSA, distribuicoes: [], mundoVirtual: { total: 10, semente: 1 } } },
@@ -264,7 +492,13 @@ describe('T43 massa de dados', () => {
     });
     await entrar('configuracao', 'Massa de dados');
     const u = userEvent.setup();
+    expect(await screen.findByText('Ainda não há massa. Crie um lote ou um cliente avulso.')).toBeInTheDocument();
+    await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
     expect(await screen.findByText('Ainda não há massa neste banco. Crie um lote ou um cliente avulso.')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url.endsWith('/consultas')).map((p) => p.corpo)).toEqual([
+      { inicio: 0, quantidade: 50 },
+      { banco: 'banco-gama', inicio: 0, quantidade: 50 },
+    ]);
     await u.click(screen.getByRole('tab', { name: 'Lotes' }));
     expect(await screen.findByText('Nenhum lote ainda.')).toBeInTheDocument();
     await u.click(screen.getByRole('tab', { name: 'Distribuições' }));
@@ -302,100 +536,130 @@ describe('T43 massa de dados', () => {
   });
 });
 
-describe('T44 consentimentos do Simulador', () => {
-  it('lista os do cliente, revoga pelo banco e aprova a alçada', async () => {
-    const pedidos = simulador();
-    await entrar('configuracao', 'Consentimentos do Simulador');
-    const u = userEvent.setup();
-    await u.type(screen.getByLabelText('Documento do cliente fictício'), '95000000080');
-    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
-    expect(await screen.findByRole('table', { name: 'Consentimentos' })).toHaveTextContent('urn:c1');
-    expect(screen.queryByRole('button', { name: 'Revogar urn:c2' })).not.toBeInTheDocument();
+describe('página do consentimento (antiga T44)', () => {
+  const C2 = { ...CONSENTIMENTOS[1], recursos: [] };
+  const extras = {
+    'GET /v1/simulador/consentimentos/urn%3Ac1': {
+      corpo: { ...CONSENTIMENTOS[0], cliente: '95000000080', criadoEm: '2026-11-28T10:00:00.000Z', expiraEm: null, recursos: [{ resourceId: 'r1', tipo: 'ACCOUNT', estado: 'AVAILABLE' }] },
+    },
+    'GET /v1/simulador/consentimentos/urn%3Ac2': { corpo: C2 },
+  };
 
-    await u.click(screen.getByRole('button', { name: 'Revogar urn:c1' }));
+  /** Abre a Massa de dados, o "Ver" do cliente e devolve a gaveta. */
+  async function abrirCliente(perfil: 'configuracao' | 'engenharia', u: ReturnType<typeof userEvent.setup>) {
+    await entrar(perfil, 'Massa de dados');
+    await u.click(await screen.findByRole('button', { name: 'Ver 95000000080' }));
+    return screen.findByRole('region', { name: 'Cliente 95000000080' });
+  }
+
+  it('o menu não tem mais Consentimentos do Simulador', async () => {
+    simulador();
+    await entrar('configuracao', 'Massa de dados');
+    expect(await screen.findByRole('table', { name: 'Clientes fictícios' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Consentimentos do Simulador' })).not.toBeInTheDocument();
+  });
+
+  it('abre a página, mostra o detalhe, revoga pelo banco e volta ao cliente', async () => {
+    const pedidos = simulador(extras);
+    const u = userEvent.setup();
+    const ver = await abrirCliente('configuracao', u);
+    await u.click(await within(ver).findByRole('button', { name: 'Abrir urn:c1' }));
+    expect(await screen.findByRole('heading', { name: 'Consentimento urn:c1' })).toBeInTheDocument();
+    expect(screen.getByLabelText('Resumo do consentimento')).toHaveTextContent('Sem prazo');
+    expect(screen.getByRole('list', { name: 'Permissões do consentimento' })).toHaveTextContent('ACCOUNTS_READ');
+    expect(screen.getByRole('table', { name: 'Recursos do consentimento' })).toHaveTextContent('r1');
+    expect(screen.queryByRole('table', { name: 'Clientes fictícios' })).toBeNull();
+
+    await u.click(screen.getByRole('button', { name: 'Revogar' }));
     const revogar = screen.getByRole('complementary', { name: 'Revogar urn:c1' });
     await u.selectOptions(within(revogar).getByLabelText('Quem revoga'), 'banco');
-    await motivo(u, revogar, 'suspeita de fraude no teste');
     await u.click(within(revogar).getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('Consentimento mudado.')).toBeInTheDocument();
     expect(pedidos.find((p) => p.url.endsWith('/revogacao'))!.corpo).toEqual({ motivo: 'fraude' });
 
-    await u.click(screen.getByRole('button', { name: 'Aprovar alçada urn:c2' }));
+    await u.click(screen.getByRole('button', { name: /Voltar para o cliente 95000000080/ }));
+    expect(screen.queryByRole('heading', { name: 'Consentimento urn:c1' })).not.toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Cliente 95000000080' })).toBeVisible();
+  });
+
+  it('aprova e recusa a alçada de um consentimento aguardando', async () => {
+    const pedidos = simulador(extras);
+    const u = userEvent.setup();
+    const ver = await abrirCliente('configuracao', u);
+    await u.click(await within(ver).findByRole('button', { name: 'Abrir urn:c2' }));
+    expect(await screen.findByText('Sem recursos neste consentimento.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Resumo do consentimento')).toHaveTextContent('Sem receptora fixa');
+    await u.click(screen.getByRole('button', { name: 'Aprovar alçada' }));
     const aprovar = screen.getByRole('complementary', { name: 'Aprovar alçada de urn:c2' });
     await motivo(u, aprovar, 'titular aprovou no teste');
     await u.click(within(aprovar).getByRole('button', { name: 'Salvar' }));
     await screen.findByText('Consentimento mudado.');
     expect(pedidos.some((p) => p.url.endsWith('/alcada/aprovacao'))).toBe(true);
-    await u.click(screen.getByRole('button', { name: 'Recusar alçada urn:c2' }));
-    expect(screen.getByRole('complementary', { name: 'Recusar alçada de urn:c2' })).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Recusar alçada' }));
+    const recusar = screen.getByRole('complementary', { name: 'Recusar alçada de urn:c2' });
+    await u.keyboard('{Escape}');
+    expect(recusar).not.toBeInTheDocument();
   });
 
-  it('novo consentimento com as opções do banco e estado dos recursos', async () => {
-    const pedidos = simulador();
-    await entrar('configuracao', 'Consentimentos do Simulador');
+  it('novo consentimento no banco da gaveta e estado dos recursos na página', async () => {
+    const pedidos = simulador(extras);
     const u = userEvent.setup();
-    await u.type(screen.getByLabelText('Documento do cliente fictício'), '95000000080');
-    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
-    await u.click(await screen.findByRole('button', { name: '+ Novo consentimento' }));
+    const ver = await abrirCliente('configuracao', u);
+    await u.click(await within(ver).findByRole('button', { name: 'Novo consentimento no Banco Alfa' }));
     const novo = screen.getByRole('complementary', { name: 'Novo consentimento' });
-    await u.selectOptions(within(novo).getByLabelText(/Banco/), 'banco-alfa');
-    await u.click(await within(novo).findByLabelText('contas-saldos'));
-    await u.click(within(novo).getByLabelText('contas-saldos'));
+    expect(await within(novo).findByLabelText('contas-saldos')).not.toBeChecked();
+    await u.click(await within(novo).findByLabelText('Contas (já tem)'));
+    expect(within(novo).getByLabelText('contas-saldos')).toBeChecked();
+    await u.click(within(novo).getAllByRole('button', { name: 'Limpar' })[1]!);
+    expect(within(novo).getByRole('button', { name: 'Criar consentimento' })).toBeDisabled();
+    expect(within(novo).getByText('Marque ao menos uma permissão para criar o consentimento.')).toBeInTheDocument();
     await u.click(within(novo).getByLabelText('contas-saldos'));
     await u.selectOptions(within(novo).getByLabelText('Prazo'), '6');
-    await motivo(u, novo, 'consentimento de teste novo');
-    await u.click(within(novo).getByRole('button', { name: 'Salvar' }));
-    expect(await screen.findByText('Consentimento criado: urn:c3.')).toBeInTheDocument();
+    await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
+    expect(await screen.findByText('Consentimento criado: urn:c3, com 1 produto (1 que o cliente já tinha).')).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url.endsWith('/produtos'))).toBe(false);
     expect(pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!.corpo).toEqual({
       cliente: '95000000080',
       banco: 'banco-alfa',
       receptora: 'hml-p-receptora-padrao',
       permissoes: ['ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ'],
+      contas: ['r1'],
       prazoMeses: 6,
     });
 
-    await u.click(screen.getByRole('button', { name: 'Recursos de urn:c1' }));
-    await u.selectOptions(screen.getByLabelText('Estado de r1'), 'UNAVAILABLE');
-    const mudar = screen.getByRole('complementary', { name: 'Mudar o estado dos recursos' });
+    await u.click(within(ver).getByRole('button', { name: 'Abrir urn:c1' }));
+    await u.selectOptions(await screen.findByLabelText('Estado de r1'), 'UNAVAILABLE');
+    const mudar = screen.getByRole('group', { name: 'Mudar o estado dos recursos' });
     await motivo(u, mudar, 'recurso fora do ar no teste');
     await u.click(within(mudar).getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('Estado dos recursos mudado.')).toBeInTheDocument();
     expect(pedidos.find((p) => p.url === '/v1/simulador/recursos/r1/estado')!.corpo).toEqual({ estado: 'UNAVAILABLE' });
-
-    await u.click(screen.getByRole('button', { name: 'Recursos de urn:c2' }));
-    expect(screen.getByText('Sem recursos neste consentimento.')).toBeInTheDocument();
-    await u.click(screen.getByRole('button', { name: 'Fechar' }));
   });
 
-  it('cliente sem consentimento, erro do recurso e Engenharia só vê', async () => {
+  it('Engenharia abre a página só para ver', async () => {
+    simulador(extras);
+    const u = userEvent.setup();
+    const ver = await abrirCliente('engenharia', u);
+    expect(within(ver).queryByRole('button', { name: '+ Novo consentimento' })).not.toBeInTheDocument();
+    await u.click(await within(ver).findByRole('button', { name: 'Abrir urn:c1' }));
+    expect(await screen.findByLabelText('Estado de r1')).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Revogar' })).not.toBeInTheDocument();
+  });
+
+  it('erro ao ler o consentimento e erro ao mudar o recurso', async () => {
     simulador({
-      'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) =>
-        (p.corpo as { documento: string }).documento === 'vazio'
-          ? { corpo: { cliente: { documento: 'vazio' }, consentimentos: [] } }
-          : { status: 404, corpo: { title: 'Não encontramos este item.', status: 404 } },
+      ...extras,
+      'GET /v1/simulador/consentimentos/urn%3Ac2': { status: 503, corpo: { title: 'O Simulador não respondeu.', status: 503 } },
+      'PUT /v1/simulador/recursos/r1/estado': { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422 } },
     });
-    await entrar('engenharia', 'Consentimentos do Simulador');
     const u = userEvent.setup();
-    await u.type(screen.getByLabelText('Documento do cliente fictício'), 'vazio');
-    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
-    expect(await screen.findByText('Este cliente ainda não tem consentimento.')).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: '+ Novo consentimento' })).not.toBeInTheDocument();
-    await u.clear(screen.getByLabelText('Documento do cliente fictício'));
-    await u.type(screen.getByLabelText('Documento do cliente fictício'), 'outro');
-    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
-    expect(await screen.findByText('Não encontramos este item.')).toBeInTheDocument();
-  });
-
-  it('erro ao mudar o recurso', async () => {
-    simulador({ 'PUT /v1/simulador/recursos/r1/estado': { status: 422, corpo: { title: 'O Simulador recusou o pedido.', status: 422 } } });
-    await entrar('configuracao', 'Consentimentos do Simulador');
-    const u = userEvent.setup();
-    await u.type(screen.getByLabelText('Documento do cliente fictício'), '95000000080');
-    await u.click(screen.getByRole('button', { name: 'Ver consentimentos' }));
-    await u.click(await screen.findByRole('button', { name: 'Recursos de urn:c1' }));
-    await u.selectOptions(screen.getByLabelText('Estado de r1'), 'UNAVAILABLE');
-    const mudar = screen.getByRole('complementary', { name: 'Mudar o estado dos recursos' });
-    await motivo(u, mudar, 'recurso fora do ar no teste');
+    const ver = await abrirCliente('configuracao', u);
+    await u.click(await within(ver).findByRole('button', { name: 'Abrir urn:c2' }));
+    expect(await screen.findByText('O Simulador não respondeu.')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: /Voltar para o cliente/ }));
+    await u.click(within(ver).getByRole('button', { name: 'Abrir urn:c1' }));
+    await u.selectOptions(await screen.findByLabelText('Estado de r1'), 'UNAVAILABLE');
+    const mudar = screen.getByRole('group', { name: 'Mudar o estado dos recursos' });
     await u.click(within(mudar).getByRole('button', { name: 'Salvar' }));
     expect(await within(mudar).findByText('O Simulador recusou o pedido.')).toBeInTheDocument();
   });

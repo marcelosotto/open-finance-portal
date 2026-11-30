@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { pedir } from '../api/bff';
 import type { Problema } from '../api/tipos';
-import { Carregando, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
+import { Caixas, Carregando, PainelLateral, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
 import {
   ANOMALIAS,
   FALHAS,
@@ -19,7 +19,6 @@ import {
   descreverPeriodo,
   efeitoCompleto,
   efeitoDosCampos,
-  marcar,
   nomeDaCopia,
   nomeDoComportamento,
   nomeValido,
@@ -73,7 +72,7 @@ async function mudar(perfil: PerfilDeTeste, chave: string, valor: Record<string,
 /** O painel em leitura, para a Engenharia ("Ver"): os mesmos campos, sem motivo e sem Salvar. */
 function PainelDeLeitura({ titulo, children, fechar }: { titulo: string; children: ReactNode; fechar: () => void }) {
   return (
-    <aside className="formulario painel" aria-label={titulo}>
+    <PainelLateral titulo={titulo} fechar={fechar}>
       <h2>{titulo}</h2>
       <fieldset disabled>{children}</fieldset>
       <div className="acoes">
@@ -81,30 +80,7 @@ function PainelDeLeitura({ titulo, children, fechar }: { titulo: string; childre
           Fechar
         </button>
       </div>
-    </aside>
-  );
-}
-
-/** Caixas de marcar de um catálogo, com "marcar todos" e "limpar". */
-function Caixas({ legenda, catalogo, marcados, mudar }: { legenda: string; catalogo: readonly { codigo: string; rotulo: string }[]; marcados: string[]; mudar: (m: string[]) => void }) {
-  return (
-    <fieldset>
-      <legend>{legenda}</legend>
-      <div className="acoes">
-        <button type="button" onClick={() => mudar(catalogo.map((c) => c.codigo))}>
-          Marcar todos
-        </button>
-        <button type="button" onClick={() => mudar([])}>
-          Limpar
-        </button>
-      </div>
-      {catalogo.map((c) => (
-        <label key={c.codigo} className="opcao">
-          <input type="checkbox" checked={marcados.includes(c.codigo)} onChange={(e) => mudar(marcar(catalogo, marcados, c.codigo, e.target.checked))} />
-          {c.rotulo}
-        </label>
-      ))}
-    </fieldset>
+    </PainelLateral>
   );
 }
 
