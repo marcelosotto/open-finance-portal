@@ -148,8 +148,11 @@ describe('T43 massa de dados', () => {
     await u.click(within(produto).getByLabelText('Contas'));
     await u.click(within(produto).getByLabelText('Cartão de crédito'));
     await motivo(u, produto);
+    expect(within(produto).getByLabelText(/Criar também um consentimento/)).not.toBeChecked();
+    expect(within(produto).getByText(/já tem um consentimento ativo neste banco/)).toBeInTheDocument();
     await u.click(within(produto).getByRole('button', { name: 'Adicionar 2 produtos' }));
     expect(await screen.findByText('2 produtos adicionados.')).toBeInTheDocument();
+    expect(pedidos.filter((p) => p.url === '/v1/simulador/consentimentos')).toHaveLength(1);
     expect(pedidos.filter((p) => p.url.endsWith('/produtos')).map((p) => p.corpo)).toEqual([
       { documento: '95000000080', banco: 'banco-alfa', produto: 'contas' },
       { documento: '95000000080', banco: 'banco-alfa', produto: 'cartoes' },
@@ -235,10 +238,12 @@ describe('T43 massa de dados', () => {
     await u.click(within(produto).getByLabelText('Contas'));
     await u.click(within(produto).getByLabelText('Câmbio'));
     await u.click(within(produto).getByLabelText('Câmbio'));
+    expect(within(produto).getByLabelText(/Criar também um consentimento/)).toBeChecked();
     await u.click(within(produto).getByRole('button', { name: 'Adicionar produto' }));
-    expect(await screen.findByText('Produto adicionado.')).toBeInTheDocument();
+    expect(await screen.findByText('Produto adicionado. Consentimento criado: urn:c3.')).toBeInTheDocument();
     const enviado = pedidos.find((p) => p.url.endsWith('/produtos'))!;
     expect(enviado.corpo).toEqual({ documento: '95000000080', banco: 'banco-gama', produto: 'contas' });
+    expect(pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!.corpo).toMatchObject({ cliente: '95000000080', banco: 'banco-gama', prazoMeses: 12 });
     expect(decodeURIComponent(enviado.cabecalhos['X-Motivo']!)).toBe('Mudança de teste feita pelo portal, sem motivo informado.');
   });
 

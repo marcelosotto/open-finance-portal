@@ -450,6 +450,8 @@ function PaginaDoCliente({
 }) {
   const [produtoNoBanco, setProdutoNoBanco] = useState<string | null>(null);
   const [produtos, setProdutos] = useState<string[]>([]);
+  // null: o portal decide (cria o consentimento se o cliente ainda não tem um ativo no banco); senão, o que a pessoa marcou.
+  const [escolhaDoConsentimento, setEscolhaDoConsentimento] = useState<boolean | null>(null);
   const [detalhe, setDetalhe] = useState<DetalheDoCliente | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [leitura, setLeitura] = useState(0);
@@ -472,6 +474,12 @@ function PaginaDoCliente({
   const nomeDoBanco = (endereco: string) => bancos.find((b) => b.endereco === endereco)?.nome ?? endereco;
   const enderecos = [...new Set([...recursos.map((r) => r.banco), ...consentimentos.map((c) => c.banco)])];
   const podeMexer = podeAlterar && cliente !== undefined && cliente.natureza !== 'virtual';
+  const ativosNoBanco = consentimentos.filter((c) => c.banco === produtoNoBanco && c.estado === 'AUTHORISED').length;
+  const criarConsentimento = consentimentosLiberados.alterar && (escolhaDoConsentimento ?? ativosNoBanco === 0);
+  const abrirProdutos = (banco: string) => {
+    setEscolhaDoConsentimento(null);
+    setProdutoNoBanco(banco);
+  };
   return (
     <>
       <div className="topo-da-tela">
@@ -484,7 +492,7 @@ function PaginaDoCliente({
           <h1>Cliente {documento}</h1>
         </div>
         {podeMexer && (
-          <button type="button" onClick={() => setProdutoNoBanco(bancos[0]?.endereco ?? '')}>
+          <button type="button" onClick={() => abrirProdutos(bancos[0]?.endereco ?? '')}>
             + Adicionar produto
           </button>
         )}
@@ -564,7 +572,7 @@ function PaginaDoCliente({
                 )}
                 {podeMexer && (
                   <div className="acoes">
-                    <button type="button" onClick={() => setProdutoNoBanco(endereco)}>
+                    <button type="button" onClick={() => abrirProdutos(endereco)}>
                       Adicionar produto
                     </button>
                     {consentimentosLiberados.alterar && (
@@ -602,7 +610,10 @@ function PaginaDoCliente({
               }
               feitos.push(codigo);
             }
-            setAviso(feitos.length > 1 ? `${feitos.length} produtos adicionados.` : 'Produto adicionado.');
+            const texto = feitos.length > 1 ? `${feitos.length} produtos adicionados.` : 'Produto adicionado.';
+            // Com os produtos no banco, o consentimento sai logo em seguida, já com as permissões que os cobrem.
+            const consentimento = criarConsentimento ? await consentimentoCompleto(perfil, documento, produtoNoBanco, motivo) : '';
+            setAviso(consentimento ? `${texto} ${consentimento}` : texto);
             setProdutos([]);
             setLeitura((n) => n + 1);
             return null;
@@ -610,7 +621,7 @@ function PaginaDoCliente({
         >
           <label className="campo">
             Banco *
-            <select value={produtoNoBanco} onChange={(e) => setProdutoNoBanco(e.target.value)}>
+            <select value={produtoNoBanco} onChange={(e) => abrirProdutos(e.target.value)}>
               {bancos.map((b) => (
                 <option key={b.endereco} value={b.endereco}>
                   {b.nome}
@@ -623,6 +634,20 @@ function PaginaDoCliente({
             tipo do produto.
           </p>
           <Caixas legenda="Produtos *" catalogo={PRODUTOS} marcados={produtos} mudar={setProdutos} />
+          {consentimentosLiberados.alterar && (
+            <>
+              <label className="opcao">
+                <input type="checkbox" checked={criarConsentimento} onChange={(e) => setEscolhaDoConsentimento(e.target.checked)} />
+                Criar também um consentimento neste banco, com todas as permissões, a primeira receptora e prazo de 12 meses
+              </label>
+              {ativosNoBanco > 0 && (
+                <p className="explicacao">
+                  O cliente já tem {ativosNoBanco === 1 ? 'um consentimento ativo' : `${ativosNoBanco} consentimentos ativos`} neste banco, e ele passa a mostrar os
+                  produtos novos que as permissões cobrirem. Marque só se quiser mais um.
+                </p>
+              )}
+            </>
+          )}
         </Painel>
       )}
       {novoNoBanco !== null && (
