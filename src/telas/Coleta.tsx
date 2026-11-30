@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { pedir } from '../api/bff';
 import type { Fluxo, Problema, SaudeDoColetor as Saude } from '../api/tipos';
-import { Carregando, ProblemaNaTela, Semaforo, Topo, useBff } from '../componentes/Basicos';
+import { Carregando, PainelLateral, ProblemaNaTela, Semaforo, Topo, useBff } from '../componentes/Basicos';
 import { atraso, diaEHora, horaComSegundos, percentual } from '../logica/datas';
 import { conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
@@ -297,7 +297,7 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
         </>
       )}
       {paraReativar && (
-        <aside className="formulario painel" role="dialog" aria-label="Reativar fluxos">
+        <PainelLateral titulo="Reativar fluxos" role="dialog" fechar={() => setParaReativar(null)}>
           <h2>Reativar {paraReativar.length === 1 ? 'o fluxo' : `${paraReativar.length} fluxos`}</h2>
           <p className="explicacao">O Coletor só reativa o fluxo que ainda está em quarentena ou bloqueado.</p>
           <CampoDoMotivo motivo={motivo} mudar={setMotivo} />
@@ -310,7 +310,7 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
             </button>
           </div>
           {problema && <Recusa problema={problema} />}
-        </aside>
+        </PainelLateral>
       )}
     </section>
   );

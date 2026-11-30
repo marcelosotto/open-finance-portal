@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { pedir } from '../api/bff';
 import type { Problema } from '../api/tipos';
-import { Carregando, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
+import { Carregando, PainelLateral, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
 import {
   diferencas,
   METODOS,
@@ -402,7 +402,7 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
         </table>
       )}
       {painel?.tipo === 'ver' && (
-        <aside className="formulario painel" aria-label={titulo}>
+        <PainelLateral titulo={titulo} fechar={() => setPainel(null)}>
           <h2>{titulo}</h2>
           <dl>
             <dt>Nome</dt>
@@ -417,10 +417,10 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
               Fechar
             </button>
           </div>
-        </aside>
+        </PainelLateral>
       )}
       {painel && painel.tipo !== 'ver' && (
-        <aside className="formulario painel" aria-label={titulo}>
+        <PainelLateral titulo={titulo} fechar={() => setPainel(null)}>
           <h2>{titulo}</h2>
           {painel.tipo === 'nova' && (
             <label className="campo">
@@ -445,7 +445,7 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
             </button>
           </div>
           {problema && <Recusa problema={problema} />}
-        </aside>
+        </PainelLateral>
       )}
     </section>
   );

@@ -279,6 +279,17 @@ describe('T33 transmissoras', () => {
     expect(screen.queryByRole('complementary')).toBeNull();
   });
 
+  it('o painel lateral recebe o foco ao abrir e fecha com Esc', async () => {
+    coletor();
+    await entrar('engenharia', 'Instituições e endpoints');
+    await screen.findByRole('table', { name: 'Transmissoras' });
+    const u = userEvent.setup();
+    await u.click(screen.getByRole('button', { name: 'Ver Banco Alfa' }));
+    expect(screen.getByRole('complementary', { name: 'Ver Banco Alfa' })).toHaveFocus();
+    await u.keyboard('{Escape}');
+    expect(screen.queryByRole('complementary')).toBeNull();
+  });
+
   it('erro ao carregar', async () => {
     coletor({ 'GET /v1/configuracao/itens?modulo=coletor': { status: 503, corpo: { title: 'O Coletor não respondeu.', status: 503 } } });
     await entrar('configuracao', 'Instituições e endpoints');

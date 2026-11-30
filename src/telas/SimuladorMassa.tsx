@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { pedir } from '../api/bff';
 import type { Problema } from '../api/tipos';
-import { Carregando, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
+import { Carregando, PainelLateral, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
 import { diaEHora } from '../logica/datas';
 import { cabecalhoDoMotivo, conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
@@ -47,7 +47,7 @@ export function Painel({
     }
   };
   return (
-    <aside className="formulario painel" aria-label={titulo}>
+    <PainelLateral titulo={titulo} fechar={fechar}>
       <h2>{titulo}</h2>
       {children}
       <CampoDoMotivo motivo={motivo} mudar={setMotivo} />
@@ -60,7 +60,7 @@ export function Painel({
         </button>
       </div>
       {problema && <Recusa problema={problema} />}
-    </aside>
+    </PainelLateral>
   );
 }
 
@@ -982,7 +982,7 @@ export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
         </Painel>
       )}
       {painel?.tipo === 'recursos' && (
-        <aside className="formulario painel" aria-label={`Recursos de ${painel.c.consentId}`}>
+        <PainelLateral titulo={`Recursos de ${painel.c.consentId}`} fechar={() => setPainel(null)}>
           <h2>Recursos de {painel.c.consentId}</h2>
           {(painel.c.recursos ?? []).length === 0 && <p className="vazio">Sem recursos neste consentimento.</p>}
           {(painel.c.recursos ?? []).map((r) => (
@@ -1020,7 +1020,7 @@ export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
           <button type="button" onClick={() => setPainel(null)}>
             Fechar
           </button>
-        </aside>
+        </PainelLateral>
       )}
     </section>
   );

@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { pedir } from '../api/bff';
 import type { Problema } from '../api/tipos';
-import { Carregando, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
+import { Carregando, PainelLateral, ProblemaNaTela, Topo, useBff } from '../componentes/Basicos';
 import {
   ANOMALIAS,
   FALHAS,
@@ -73,7 +73,7 @@ async function mudar(perfil: PerfilDeTeste, chave: string, valor: Record<string,
 /** O painel em leitura, para a Engenharia ("Ver"): os mesmos campos, sem motivo e sem Salvar. */
 function PainelDeLeitura({ titulo, children, fechar }: { titulo: string; children: ReactNode; fechar: () => void }) {
   return (
-    <aside className="formulario painel" aria-label={titulo}>
+    <PainelLateral titulo={titulo} fechar={fechar}>
       <h2>{titulo}</h2>
       <fieldset disabled>{children}</fieldset>
       <div className="acoes">
@@ -81,7 +81,7 @@ function PainelDeLeitura({ titulo, children, fechar }: { titulo: string; childre
           Fechar
         </button>
       </div>
-    </aside>
+    </PainelLateral>
   );
 }
 

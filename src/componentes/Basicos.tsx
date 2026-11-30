@@ -110,3 +110,30 @@ export function Topo({ titulo, explicacao, extra }: { titulo: string; explicacao
     </header>
   );
 }
+
+/**
+ * O painel lateral dos cadastros (Ver, Novo, Alterar): abre por cima da tela, encostado à direita, com rolagem
+ * própria, em vez de aparecer no fim da página. Recebe o foco ao abrir e fecha com Esc.
+ */
+export function PainelLateral({ titulo, fechar, role, children }: { titulo: string; fechar: () => void; role?: 'dialog'; children: ReactNode }) {
+  const painel = useRef<HTMLElement>(null);
+  useEffect(() => {
+    painel.current?.focus();
+  }, []);
+  return (
+    <aside
+      ref={painel}
+      className="formulario painel"
+      role={role}
+      aria-label={titulo}
+      tabIndex={-1}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape') {
+          fechar();
+        }
+      }}
+    >
+      {children}
+    </aside>
+  );
+}
