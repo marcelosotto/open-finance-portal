@@ -142,7 +142,8 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
   const bancos = useBff<{ itens: { endereco: string; nome: string; situacao: string }[] }>(perfil, '/v1/simulador/bancos');
   const [aba, setAba] = useState<AbaDaMassa>('Clientes');
   const [aviso, setAviso] = useState<string | null>(null);
-  const [aberto, setAberto] = useState<{ consentId: string; documento: string } | null>(null);
+  const [cliente, setCliente] = useState<string | null>(null);
+  const [consentimento, setConsentimento] = useState<string | null>(null);
   const [releitura, setReleitura] = useState(0);
   const ativos = bancos.estado.tipo === 'pronto' ? bancos.estado.dados.itens.filter((b) => b.situacao === 'ativa') : [];
   const recarregar = async (texto: string) => {
@@ -152,19 +153,34 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
 
   return (
     <section>
-      {aberto && (
+      {cliente && consentimento && (
         <PaginaDoConsentimento
           perfil={perfil}
-          consentId={aberto.consentId}
-          documento={aberto.documento}
+          consentId={consentimento}
+          documento={cliente}
           podeAlterar={consentimentos.alterar}
           voltar={() => {
-            setAberto(null);
+            setConsentimento(null);
             setReleitura((n) => n + 1);
           }}
         />
       )}
-      <div hidden={aberto !== null}>
+      {cliente && (
+        <div hidden={consentimento !== null} role="region" aria-label={`Cliente ${cliente}`}>
+          <PaginaDoCliente
+            key={cliente}
+            perfil={perfil}
+            documento={cliente}
+            podeAlterar={podeAlterar}
+            consentimentosLiberados={consentimentos}
+            bancos={ativos}
+            releitura={releitura}
+            abrirConsentimento={setConsentimento}
+            voltar={() => setCliente(null)}
+          />
+        </div>
+      )}
+      <div hidden={cliente !== null}>
       <Topo titulo="Simulador › Massa de dados" explicacao="Clientes de mentira dos bancos simulados. Nada aqui é dado de cliente real." />
       <Aviso texto={aviso} />
       {massa.estado.tipo === 'carregando' && <Carregando />}
@@ -191,12 +207,10 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
             <Clientes
               perfil={perfil}
               podeAlterar={podeAlterar}
-              consentimentos={consentimentos}
               bancos={ativos}
               perfis={massa.estado.dados.perfis}
               avisar={recarregar}
-              releitura={releitura}
-              abrirConsentimento={(consentId, documento) => setAberto({ consentId, documento })}
+              abrirCliente={setCliente}
             />
           )}
           {aba === 'Lotes' && <Lotes perfil={perfil} podeAlterar={podeAlterar} distribuicoes={massa.estado.dados.distribuicoes} bancos={ativos} avisar={recarregar} />}
@@ -219,18 +233,14 @@ type Banco = { endereco: string; nome: string };
 function Clientes({
   perfil,
   podeAlterar,
-  consentimentos,
   bancos,
   perfis,
   avisar,
-  releitura,
-  abrirConsentimento,
+  abrirCliente,
 }: Aba & {
-  consentimentos: AcessoAosConsentimentos;
   bancos: Banco[];
   perfis: { nome: string }[];
-  releitura: number;
-  abrirConsentimento: (consentId: string, documento: string) => void;
+  abrirCliente: (documento: string) => void;
 }) {
   const [banco, setBanco] = useState('');
   const escolhido = banco || bancos[0]?.endereco || '';
@@ -238,12 +248,11 @@ function Clientes({
   const [inicio, setInicio] = useState(0);
   const [lista, setLista] = useState<{ chave: string; clientes: Cliente[]; temMais: boolean } | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
-  const [painel, setPainel] = useState<{ tipo: 'avulso' } | { tipo: 'produto'; cliente: Cliente } | { tipo: 'ver'; documento: string } | null>(null);
+  const [painel, setPainel] = useState<{ tipo: 'avulso' } | null>(null);
   const [documento, setDocumento] = useState('');
   const [tipo, setTipo] = useState('PF');
   const [perfilDeDados, setPerfilDeDados] = useState('');
   const [bancoDoPainel, setBancoDoPainel] = useState('');
-  const [produto, setProduto] = useState<string>(PRODUTOS[0].codigo);
 
   const chave = `${escolhido}:${inicio}:${versao}`;
   useEffect(() => {
@@ -293,7 +302,7 @@ function Clientes({
           role="search"
           onSubmit={(e) => {
             e.preventDefault();
-            abrir({ tipo: 'ver', documento: documento.trim() });
+            abrirCliente(documento.trim());
           }}
         >
           <label className="campo">
@@ -322,7 +331,7 @@ function Clientes({
               <th>Nome</th>
               <th>Natureza</th>
               <th>Lote</th>
-              <th>Ações</th>
+              <th aria-label="Ações" />
             </tr>
           </thead>
           <tbody>
@@ -334,14 +343,9 @@ function Clientes({
                 <td>{c.natureza}</td>
                 <td>{c.loteId ?? '—'}</td>
                 <td className="acoes-da-linha">
-                  <button type="button" aria-label={`Ver ${c.documento}`} onClick={() => abrir({ tipo: 'ver', documento: c.documento })}>
+                  <button type="button" aria-label={`Ver ${c.documento}`} onClick={() => abrirCliente(c.documento)}>
                     Ver
                   </button>
-                  {podeAlterar && (
-                    <button type="button" disabled={c.natureza === 'virtual'} aria-label={`Adicionar produto a ${c.documento}`} onClick={() => abrir({ tipo: 'produto', cliente: c })}>
-                      Adicionar produto
-                    </button>
-                  )}
                 </td>
               </tr>
             ))}
@@ -358,23 +362,6 @@ function Clientes({
             Próxima ›
           </button>
         </nav>
-      )}
-      {painel?.tipo === 'ver' && (
-        <DetalheDoClienteNoPainel
-          key={painel.documento}
-          perfil={perfil}
-          documento={painel.documento}
-          podeAdicionar={podeAlterar}
-          consentimentosLiberados={consentimentos}
-          bancos={bancos}
-          releitura={releitura}
-          abrirConsentimento={(consentId) => abrirConsentimento(consentId, painel.documento)}
-          adicionar={(c, b) => {
-            setPainel({ tipo: 'produto', cliente: c });
-            setBancoDoPainel(b || escolhido);
-          }}
-          fechar={() => setPainel(null)}
-        />
       )}
       {painel?.tipo === 'avulso' && (
         <Painel
@@ -420,74 +407,35 @@ function Clientes({
           <p className="explicacao">O documento é sempre gerado pelo Simulador.</p>
         </Painel>
       )}
-      {painel?.tipo === 'produto' && (
-        <Painel
-          titulo={`Adicionar produto a ${painel.cliente.documento}`}
-          pronto
-          fechar={() => setPainel(null)}
-          salvar={async (motivo) => {
-            const r = await escrever(perfil, 'POST', '/v1/simulador/massa/clientes/produtos', { documento: painel.cliente.documento, banco: bancoDoPainel, produto }, motivo);
-            if (!r.ok) return r.problema;
-            setVersao((v) => v + 1);
-            await avisar('Produto adicionado.');
-            return null;
-          }}
-        >
-          <label className="campo">
-            Banco *
-            <select value={bancoDoPainel} onChange={(e) => setBancoDoPainel(e.target.value)}>
-              {bancos.map((b) => (
-                <option key={b.endereco} value={b.endereco}>
-                  {b.nome}
-                </option>
-              ))}
-            </select>
-          </label>
-          <p className="explicacao">
-            O produto é do cliente naquele banco, não de um consentimento. Todo consentimento do cliente nesse banco passa a mostrá-lo, se as permissões cobrirem o
-            tipo do produto.
-          </p>
-          <label className="campo">
-            Produto *
-            <select value={produto} onChange={(e) => setProduto(e.target.value)}>
-              {PRODUTOS.map((p) => (
-                <option key={p.codigo} value={p.codigo}>
-                  {p.rotulo}
-                </option>
-              ))}
-            </select>
-          </label>
-        </Painel>
-      )}
     </>
   );
 }
 
 /**
- * A gaveta "Ver" de um cliente fictício, agrupada por banco: em cada banco, os produtos do cliente e os consentimentos
- * que os compartilham (RN80). O consentimento abre numa página própria, com o detalhe e as ações.
+ * A página de um cliente fictício, agrupada por banco: em cada banco, os produtos do cliente e os consentimentos que os
+ * compartilham (RN80). O consentimento abre numa página própria; "Voltar para a lista" devolve a lista como estava.
  */
-function DetalheDoClienteNoPainel({
+function PaginaDoCliente({
   perfil,
   documento,
-  podeAdicionar,
+  podeAlterar,
   consentimentosLiberados,
   bancos,
   releitura,
   abrirConsentimento,
-  adicionar,
-  fechar,
+  voltar,
 }: {
   perfil: PerfilDeTeste;
   documento: string;
-  podeAdicionar: boolean;
+  podeAlterar: boolean;
   consentimentosLiberados: AcessoAosConsentimentos;
   bancos: Banco[];
   releitura: number;
   abrirConsentimento: (consentId: string) => void;
-  adicionar: (cliente: Cliente, banco: string) => void;
-  fechar: () => void;
+  voltar: () => void;
 }) {
+  const [produtoNoBanco, setProdutoNoBanco] = useState<string | null>(null);
+  const [produto, setProduto] = useState<string>(PRODUTOS[0].codigo);
   const [detalhe, setDetalhe] = useState<DetalheDoCliente | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [leitura, setLeitura] = useState(0);
@@ -509,16 +457,30 @@ function DetalheDoClienteNoPainel({
   const consentimentos = detalhe?.consentimentos ?? [];
   const nomeDoBanco = (endereco: string) => bancos.find((b) => b.endereco === endereco)?.nome ?? endereco;
   const enderecos = [...new Set([...recursos.map((r) => r.banco), ...consentimentos.map((c) => c.banco)])];
-  const podeMexer = podeAdicionar && cliente !== undefined && cliente.natureza !== 'virtual';
+  const podeMexer = podeAlterar && cliente !== undefined && cliente.natureza !== 'virtual';
   return (
-    <PainelLateral titulo={`Cliente ${documento}`} fechar={fechar}>
-      <h2>Cliente {documento}</h2>
+    <>
+      <div className="topo-da-tela">
+        <div>
+          <p className="trilha">
+            <button type="button" className="link" onClick={voltar}>
+              ‹ Voltar para a lista de clientes
+            </button>
+          </p>
+          <h1>Cliente {documento}</h1>
+        </div>
+        {podeMexer && (
+          <button type="button" onClick={() => setProdutoNoBanco(bancos[0]?.endereco ?? '')}>
+            + Adicionar produto
+          </button>
+        )}
+      </div>
       {problema && <ProblemaNaTela problema={problema} />}
       {!problema && !detalhe && <Carregando />}
       <Aviso texto={aviso} />
       {cliente && (
         <>
-          <dl className="ficha">
+          <dl className="ficha bloco" aria-label="Dados do cliente">
             <dt>Nome</dt>
             <dd>{cliente.nome ?? '—'}</dd>
             <dt>Tipo</dt>
@@ -588,7 +550,7 @@ function DetalheDoClienteNoPainel({
                 )}
                 {podeMexer && (
                   <div className="acoes">
-                    <button type="button" onClick={() => adicionar({ ...cliente, documento }, endereco)}>
+                    <button type="button" onClick={() => setProdutoNoBanco(endereco)}>
                       Adicionar produto
                     </button>
                     {consentimentosLiberados.alterar && (
@@ -603,16 +565,45 @@ function DetalheDoClienteNoPainel({
           })}
         </>
       )}
-      <div className="acoes">
-        <button type="button" onClick={fechar}>
-          Fechar
-        </button>
-        {podeMexer && (
-          <button type="button" onClick={() => adicionar({ ...cliente, documento }, '')}>
-            Adicionar produto em outro banco
-          </button>
-        )}
-      </div>
+      {produtoNoBanco !== null && (
+        <Painel
+          titulo={`Adicionar produto a ${documento}`}
+          pronto={produtoNoBanco.length > 0}
+          fechar={() => setProdutoNoBanco(null)}
+          salvar={async (motivo) => {
+            const r = await escrever(perfil, 'POST', '/v1/simulador/massa/clientes/produtos', { documento, banco: produtoNoBanco, produto }, motivo);
+            if (!r.ok) return r.problema;
+            setAviso('Produto adicionado.');
+            setLeitura((n) => n + 1);
+            return null;
+          }}
+        >
+          <label className="campo">
+            Banco *
+            <select value={produtoNoBanco} onChange={(e) => setProdutoNoBanco(e.target.value)}>
+              {bancos.map((b) => (
+                <option key={b.endereco} value={b.endereco}>
+                  {b.nome}
+                </option>
+              ))}
+            </select>
+          </label>
+          <p className="explicacao">
+            O produto é do cliente naquele banco, não de um consentimento. Todo consentimento do cliente nesse banco passa a mostrá-lo, se as permissões cobrirem o
+            tipo do produto.
+          </p>
+          <label className="campo">
+            Produto *
+            <select value={produto} onChange={(e) => setProduto(e.target.value)}>
+              {PRODUTOS.map((p) => (
+                <option key={p.codigo} value={p.codigo}>
+                  {p.rotulo}
+                </option>
+              ))}
+            </select>
+          </label>
+        </Painel>
+      )}
       {novoNoBanco !== null && (
         <NovoConsentimento
           perfil={perfil}
@@ -625,7 +616,7 @@ function DetalheDoClienteNoPainel({
           }}
         />
       )}
-    </PainelLateral>
+    </>
   );
 }
 
@@ -1261,7 +1252,7 @@ function PaginaDoConsentimento({
         <div>
           <p className="trilha">
             <button type="button" className="link" onClick={voltar}>
-              ‹ Massa de dados · cliente {documento}
+              ‹ Voltar para o cliente {documento}
             </button>
           </p>
           <h1>Consentimento {consentId}</h1>

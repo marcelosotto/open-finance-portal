@@ -98,6 +98,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .ficha dt { color: var(--suave); }
 .ficha dd { margin: 0; }
 .formulario.painel h3 { margin: 8px 0 0; font-size: 15px; }
+.banco-do-cliente h3 { margin: 8px 0 0; font-size: 17px; }
+.ficha.bloco { margin: 12px 0; }
 .embutido { display: grid; gap: 12px; border-top: 1px solid var(--borda); padding-top: 12px; }
 .banco-do-cliente { display: grid; gap: 8px; border-top: 1px solid var(--borda); padding-top: 12px; }
 .banco-do-cliente h4 { margin: 4px 0 0; font-size: 13px; color: var(--suave); text-transform: uppercase; letter-spacing: 0.04em; }
@@ -122,7 +124,7 @@ button.link { border: 0; background: none; padding: 0; color: var(--primaria); t
   background: var(--amarelo-f);
   color: var(--amarelo);
 }
-button.perigo {
+button.perigo, .acoes button.perigo:first-child {
   background: var(--vermelho);
   border-color: var(--vermelho);
   color: #fff;

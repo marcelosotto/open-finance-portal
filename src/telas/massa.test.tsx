@@ -98,13 +98,15 @@ describe('T43 massa de dados', () => {
     expect(criar.corpo).toEqual({ tipo: 'PJ', bancos: ['banco-alfa'], perfil: 'sem-movimento' });
     expect(criar.cabecalhos['X-Motivo']).toBe('massa%20para%20o%20teste%20de%20carga');
 
-    await u.click(screen.getByRole('button', { name: 'Adicionar produto a 95000000080' }));
+    await u.click(screen.getByRole('button', { name: 'Ver 95000000080' }));
+    await u.click(await screen.findByRole('button', { name: '+ Adicionar produto' }));
     const produto = screen.getByRole('complementary', { name: 'Adicionar produto a 95000000080' });
     await u.selectOptions(within(produto).getByLabelText(/Produto/), 'cartoes');
     await motivo(u, produto);
     await u.click(within(produto).getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('Produto adicionado.')).toBeInTheDocument();
     expect(pedidos.find((p) => p.url.endsWith('/produtos'))!.corpo).toEqual({ documento: '95000000080', banco: 'banco-alfa', produto: 'cartoes' });
+    await u.click(screen.getByRole('button', { name: '‹ Voltar para a lista de clientes' }));
     await u.selectOptions(screen.getByLabelText('Banco'), 'banco-gama');
   });
 
@@ -146,19 +148,20 @@ describe('T43 massa de dados', () => {
     expect(screen.getByRole('tab', { name: 'Clientes' })).toHaveAttribute('aria-selected', 'true');
     expect(screen.queryByRole('button', { name: /Adicionar produto/ })).not.toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Ver 95000000000' }));
-    const ver = await screen.findByRole('complementary', { name: 'Cliente 95000000000' });
+    const ver = await screen.findByRole('region', { name: 'Cliente 95000000000' });
     const alfa = await within(ver).findByRole('region', { name: 'No Banco Alfa' });
     expect(within(alfa).getByRole('table', { name: 'Produtos no Banco Alfa' })).toHaveTextContent('R$');
     expect(within(alfa).getByRole('list', { name: 'Consentimentos no Banco Alfa' })).toHaveTextContent('urn:c1');
     expect(within(ver).queryByRole('button', { name: /Adicionar produto|Novo consentimento/ })).not.toBeInTheDocument();
-    await u.click(within(ver).getByRole('button', { name: 'Fechar' }));
+    await u.click(within(ver).getByRole('button', { name: '‹ Voltar para a lista de clientes' }));
+    expect(screen.getByRole('table', { name: 'Clientes fictícios' })).toHaveTextContent('95000000000');
 
     await u.type(screen.getByLabelText('Documento fictício'), '000');
     await u.click(screen.getByRole('button', { name: 'Buscar cliente' }));
     expect(await screen.findByText('Não encontramos este item.')).toBeInTheDocument();
   });
 
-  it('clientes: Ver sem produto nem consentimento, e Adicionar produto em outro banco', async () => {
+  it('clientes: Ver sem produto nem consentimento, e Adicionar produto escolhendo o banco', async () => {
     const pedidos = simulador({
       'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
         const corpo = p.corpo as { documento?: string };
@@ -173,9 +176,9 @@ describe('T43 massa de dados', () => {
     expect(screen.queryByRole('navigation', { name: 'Páginas de clientes' })).not.toBeInTheDocument();
     await u.type(screen.getByLabelText('Documento fictício'), '95000000080');
     await u.click(screen.getByRole('button', { name: 'Buscar cliente' }));
-    const ver = await screen.findByRole('complementary', { name: 'Cliente 95000000080' });
+    const ver = await screen.findByRole('region', { name: 'Cliente 95000000080' });
     expect(await within(ver).findByText('Este cliente ainda não tem produto nem consentimento.')).toBeInTheDocument();
-    await u.click(within(ver).getByRole('button', { name: 'Adicionar produto em outro banco' }));
+    await u.click(within(ver).getByRole('button', { name: '+ Adicionar produto' }));
     const produto = screen.getByRole('complementary', { name: 'Adicionar produto a 95000000080' });
     await u.selectOptions(within(produto).getByLabelText(/Banco/), 'banco-gama');
     await u.click(within(produto).getByRole('button', { name: 'Salvar' }));
@@ -392,7 +395,7 @@ describe('página do consentimento (antiga T44)', () => {
   async function abrirCliente(perfil: 'configuracao' | 'engenharia', u: ReturnType<typeof userEvent.setup>) {
     await entrar(perfil, 'Massa de dados');
     await u.click(await screen.findByRole('button', { name: 'Ver 95000000080' }));
-    return screen.findByRole('complementary', { name: 'Cliente 95000000080' });
+    return screen.findByRole('region', { name: 'Cliente 95000000080' });
   }
 
   it('o menu não tem mais Consentimentos do Simulador', async () => {
@@ -420,9 +423,9 @@ describe('página do consentimento (antiga T44)', () => {
     expect(await screen.findByText('Consentimento mudado.')).toBeInTheDocument();
     expect(pedidos.find((p) => p.url.endsWith('/revogacao'))!.corpo).toEqual({ motivo: 'fraude' });
 
-    await u.click(screen.getByRole('button', { name: /Massa de dados · cliente 95000000080/ }));
+    await u.click(screen.getByRole('button', { name: /Voltar para o cliente 95000000080/ }));
     expect(screen.queryByRole('heading', { name: 'Consentimento urn:c1' })).not.toBeInTheDocument();
-    expect(screen.getByRole('complementary', { name: 'Cliente 95000000080' })).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Cliente 95000000080' })).toBeVisible();
   });
 
   it('aprova e recusa a alçada de um consentimento aguardando', async () => {
@@ -491,7 +494,7 @@ describe('página do consentimento (antiga T44)', () => {
     const ver = await abrirCliente('configuracao', u);
     await u.click(await within(ver).findByRole('button', { name: 'Abrir urn:c2' }));
     expect(await screen.findByText('O Simulador não respondeu.')).toBeInTheDocument();
-    await u.click(screen.getByRole('button', { name: /Massa de dados · cliente/ }));
+    await u.click(screen.getByRole('button', { name: /Voltar para o cliente/ }));
     await u.click(within(ver).getByRole('button', { name: 'Abrir urn:c1' }));
     await u.selectOptions(await screen.findByLabelText('Estado de r1'), 'UNAVAILABLE');
     const mudar = screen.getByRole('group', { name: 'Mudar o estado dos recursos' });
