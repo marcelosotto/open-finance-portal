@@ -41,7 +41,13 @@ function simulador(extra: Record<string, unknown> = {}) {
     'POST /v1/simulador/massa/clientes/consultas': (p: PedidoFeito) => {
       const corpo = p.corpo as { documento?: string };
       return corpo.documento
-        ? { corpo: { cliente: { documento: corpo.documento }, consentimentos: CONSENTIMENTOS } }
+        ? {
+            corpo: {
+              cliente: { documento: corpo.documento },
+              recursos: [{ resourceId: 'r1', banco: 'banco-alfa', tipo: 'ACCOUNT', produto: 'contas', estado: 'AVAILABLE', perfil: 'cliente-comum', saldoInicial: 5000 }],
+              consentimentos: CONSENTIMENTOS,
+            },
+          }
         : { corpo: { clientes: [{ documento: '95000000080', tipo: 'PF', nome: '[HML] Elisa Prado', natureza: 'persistido', loteId: 'lote-0' }] } };
     },
     'POST /v1/simulador/massa/clientes': { status: 201, corpo: { cliente: { documento: '95000000999' } } },
@@ -104,14 +110,24 @@ describe('T43 massa de dados', () => {
     await falha('cliente sem produto');
     opcoes = { corpo: { grupos: [], receptoras: [{ organisationId: 'r', nome: 'R' }] } };
     await falha('o banco não oferece permissões para os produtos do cliente');
-    opcoes = { corpo: { grupos: [{ nome: 'g', permissoes: ['ACCOUNTS_READ'] }], receptoras: [] } };
+    opcoes = { corpo: { grupos: [{ nome: 'contas-saldos', permissoes: ['ACCOUNTS_READ'] }], receptoras: [] } };
     await falha('não há receptora cadastrada');
-    opcoes = { corpo: { grupos: [{ nome: 'g', permissoes: ['ACCOUNTS_READ'] }], receptoras: [{ organisationId: 'r', nome: 'R' }] } };
+    opcoes = {
+      corpo: {
+        grupos: [
+          { nome: 'contas-saldos', permissoes: ['ACCOUNTS_READ'] },
+          { nome: 'cartoes-faturas', permissoes: ['CREDIT_CARDS_ACCOUNTS_READ'] },
+        ],
+        receptoras: [{ organisationId: 'r', nome: 'R' }],
+      },
+    };
     await falha('O Simulador recusou o pedido.');
     criar = { status: 201, corpo: {} };
     painel = await novo();
     await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText('Cliente criado: documento 95000000999. Consentimento criado.')).toBeInTheDocument();
+    // O cliente só tem conta no banco: o consentimento não pede as permissões de cartão.
+    expect(pedidos.filter((p) => p.url === '/v1/simulador/consentimentos').at(-1)!.corpo).toMatchObject({ permissoes: ['ACCOUNTS_READ'] });
   });
 
   it('resumo, clientes e cliente avulso com motivo', async () => {
@@ -592,7 +608,7 @@ describe('página do consentimento (antiga T44)', () => {
     await u.click(await within(ver).findByRole('button', { name: 'Novo consentimento no Banco Alfa' }));
     const novo = screen.getByRole('complementary', { name: 'Novo consentimento' });
     expect(await within(novo).findByLabelText('contas-saldos')).not.toBeChecked();
-    await u.click(within(novo).getByLabelText('Contas'));
+    await u.click(await within(novo).findByLabelText('Contas (já tem)'));
     expect(within(novo).getByLabelText('contas-saldos')).toBeChecked();
     await u.click(within(novo).getAllByRole('button', { name: 'Limpar' })[1]!);
     expect(within(novo).getByRole('button', { name: 'Criar consentimento' })).toBeDisabled();
@@ -600,12 +616,14 @@ describe('página do consentimento (antiga T44)', () => {
     await u.click(within(novo).getByLabelText('contas-saldos'));
     await u.selectOptions(within(novo).getByLabelText('Prazo'), '6');
     await u.click(within(novo).getByRole('button', { name: 'Criar consentimento' }));
-    expect(await screen.findByText('Consentimento criado: urn:c3, com 0 produtos.')).toBeInTheDocument();
+    expect(await screen.findByText('Consentimento criado: urn:c3, com 1 produto (1 que o cliente já tinha).')).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url.endsWith('/produtos'))).toBe(false);
     expect(pedidos.find((p) => p.url === '/v1/simulador/consentimentos')!.corpo).toEqual({
       cliente: '95000000080',
       banco: 'banco-alfa',
       receptora: 'hml-p-receptora-padrao',
       permissoes: ['ACCOUNTS_READ', 'ACCOUNTS_BALANCES_READ'],
+      contas: ['r1'],
       prazoMeses: 6,
     });
 

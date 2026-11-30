@@ -415,7 +415,7 @@ function Clientes({
           {podeCriarConsentimento && (
             <label className="opcao">
               <input type="checkbox" checked={comConsentimento} onChange={(e) => setComConsentimento(e.target.checked)} />
-              Criar também um consentimento neste banco, com todas as permissões, a primeira receptora e prazo de 12 meses
+              Criar também um consentimento neste banco, com os produtos do cliente, as permissões que os cobrem, a primeira receptora e prazo de 12 meses
             </label>
           )}
         </Painel>
@@ -1080,14 +1080,19 @@ interface Consentimento {
 type OpcoesDoConsentimento = { grupos: { nome: string; permissoes: string[] }[]; receptoras: { organisationId: string; nome: string }[] };
 
 /**
- * Cria, para o cliente no banco, um consentimento com tudo o que o banco oferece: as permissões de todos os grupos, a
- * primeira receptora e 12 meses. Devolve a frase para o aviso, de sucesso ou de falha; o cliente já existe nos dois casos.
+ * Cria, para o cliente no banco, um consentimento com os produtos que ele tem ali: as permissões que cobrem esses produtos
+ * (o cadastro sempre), a primeira receptora e 12 meses. Devolve a frase para o aviso, de sucesso ou de falha; o cliente já
+ * existe nos dois casos.
  */
 async function consentimentoCompleto(perfil: PerfilDeTeste, documento: string, banco: string, motivo: string): Promise<string> {
   const falhou = (porque: string) => `O consentimento não foi criado (${porque}); crie pela página do cliente.`;
   const o = await pedir<OpcoesDoConsentimento>(perfil, '/v1/simulador/consentimentos/opcoes', { metodo: 'POST', corpo: { cliente: documento, banco } });
   if (!o.ok) return falhou(o.problema.detail ?? o.problema.title);
-  const permissoes = [...new Set(o.dados.grupos.flatMap((g) => g.permissoes))];
+  const c = await pedir<DetalheDoCliente>(perfil, '/v1/simulador/massa/clientes/consultas', { metodo: 'POST', corpo: { documento } });
+  if (!c.ok) return falhou(c.problema.detail ?? c.problema.title);
+  const produtos = (c.dados.recursos ?? []).filter((r) => r.banco === banco).map((r) => r.produto);
+  const grupos = gruposDosProdutos(o.dados.grupos.map((g) => g.nome), produtos);
+  const permissoes = [...new Set(o.dados.grupos.filter((g) => grupos.includes(g.nome)).flatMap((g) => g.permissoes))];
   const receptora = o.dados.receptoras[0]?.organisationId;
   if (!receptora || permissoes.length === 0) return falhou(receptora ? 'o banco não oferece permissões para os produtos do cliente' : 'não há receptora cadastrada');
   const r = await escrever<{ consentId?: string }>(perfil, 'POST', '/v1/simulador/consentimentos', { cliente: documento, banco, receptora, permissoes, prazoMeses: 12 }, motivo);
