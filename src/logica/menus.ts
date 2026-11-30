@@ -1,15 +1,18 @@
 import type { Menu, TelaDoMenu } from '../api/tipos';
 
 /** As telas que o portal já desenha nesta spec. As demais abrem "Esta tela ainda não está disponível." */
-export const TELAS_PRONTAS = new Set(['T00', 'T01', 'T30', 'T31', 'T32', 'T33', 'T40', 'T41', 'T42', 'T43', 'T44', 'T45', 'T53']);
+export const TELAS_PRONTAS = new Set(['T00', 'T01', 'T30', 'T31', 'T32', 'T33', 'T40', 'T41', 'T42', 'T43', 'T45', 'T53']);
 
 /** As ações que o BFF liberou na tela (RN04); "alterar" liga os botões de mudar. */
 export function acoesDaTela(codigo: string, menus: readonly Menu[]): readonly string[] {
   return menus.flatMap((m) => m.telas).find((t) => t.codigo === codigo)?.acoes ?? [];
 }
 
-/** Telas que só se abrem a partir de outra (resultado, escalar, detalhe da Engenharia): fora do menu. */
-const SO_POR_FLUXO = new Set(['T02', 'T03', 'T06', 'T07', 'T08', 'T09']);
+/**
+ * Telas que só se abrem a partir de outra (resultado, escalar, detalhe da Engenharia): fora do menu. A T44
+ * (Consentimentos do Simulador) vive dentro da gaveta do cliente na Massa de dados (T43).
+ */
+const SO_POR_FLUXO = new Set(['T02', 'T03', 'T06', 'T07', 'T08', 'T09', 'T44']);
 
 export const SITUACAO: TelaDoMenu = { codigo: 'T00', nome: 'Situação da plataforma', acoes: ['ver'] };
 

@@ -98,6 +98,8 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .ficha dt { color: var(--suave); }
 .ficha dd { margin: 0; }
 .formulario.painel h3 { margin: 8px 0 0; font-size: 15px; }
+.embutido { display: grid; gap: 12px; border-top: 1px solid var(--borda); padding-top: 12px; }
+.titulo-com-acao { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .carregando .esqueleto { height: 18px; background: var(--cinza-f); border-radius: 4px; margin: 10px 0; }
 .carregando .curto { width: 40%; }
 

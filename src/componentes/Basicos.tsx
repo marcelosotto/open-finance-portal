@@ -129,6 +129,7 @@ export function PainelLateral({ titulo, fechar, role, children }: { titulo: stri
       tabIndex={-1}
       onKeyDown={(e) => {
         if (e.key === 'Escape') {
+          e.stopPropagation();
           fechar();
         }
       }}

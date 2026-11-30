@@ -16,7 +16,10 @@ export async function escrever<T>(perfil: PerfilDeTeste, metodo: Metodo, caminho
   return pedir<T>(perfil, caminho, { metodo, corpo, cabecalhos: { 'X-Motivo': cabecalhoDoMotivo(motivo) } });
 }
 
-/** O painel lateral do padrão de cadastro: os campos, o motivo, Cancelar e Salvar, e o erro embaixo. */
+/**
+ * O painel lateral do padrão de cadastro: os campos, o motivo, Cancelar e Salvar, e o erro embaixo. Embutido, o mesmo
+ * conteúdo fica dentro de outro painel, em vez de abrir uma gaveta por cima dele.
+ */
 export function Painel({
   titulo,
   children,
@@ -25,6 +28,7 @@ export function Painel({
   fechar,
   rotuloDoSalvar = 'Salvar',
   perigoso = false,
+  embutido = false,
 }: {
   titulo: string;
   children: ReactNode;
@@ -33,6 +37,7 @@ export function Painel({
   fechar: () => void;
   rotuloDoSalvar?: string;
   perigoso?: boolean;
+  embutido?: boolean;
 }) {
   const [motivo, setMotivo] = useState('');
   const [problema, setProblema] = useState<Problema | null>(null);
@@ -46,9 +51,9 @@ export function Painel({
       fechar();
     }
   };
-  return (
-    <PainelLateral titulo={titulo} fechar={fechar}>
-      <h2>{titulo}</h2>
+  const conteudo = (
+    <>
+      {embutido ? <h3>{titulo}</h3> : <h2>{titulo}</h2>}
       {children}
       <CampoDoMotivo motivo={motivo} mudar={setMotivo} />
       <div className="acoes">
@@ -60,6 +65,15 @@ export function Painel({
         </button>
       </div>
       {problema && <Recusa problema={problema} />}
+    </>
+  );
+  return embutido ? (
+    <div className="embutido" role="group" aria-label={titulo}>
+      {conteudo}
+    </div>
+  ) : (
+    <PainelLateral titulo={titulo} fechar={fechar}>
+      {conteudo}
     </PainelLateral>
   );
 }
@@ -84,8 +98,11 @@ interface Cliente {
 interface DetalheDoCliente {
   cliente: Cliente;
   recursos?: { resourceId: string; banco: string; tipo: string; produto: string; estado: string; perfil: string; saldoInicial: number }[];
-  consentimentos?: { consentId: string; banco: string; estado: string }[];
+  consentimentos?: Consentimento[];
 }
+
+/** O que a pessoa pode fazer com os consentimentos (ações da antiga T44, que o BFF ainda manda no menu). */
+export type AcessoAosConsentimentos = { ver: boolean; alterar: boolean };
 
 /** Quantos clientes a aba Clientes mostra por página. */
 const CLIENTES_POR_PAGINA = 50;
@@ -120,7 +137,7 @@ const GRUPOS_DE_ABAS = [
 ] as const;
 
 /** T43 — Massa de dados do Simulador: resumo e uma aba por assunto, cada uma no padrão de cadastro. */
-export function MassaDoSimulador({ perfil, podeAlterar }: Props) {
+export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props & { consentimentos: AcessoAosConsentimentos }) {
   const massa = useBff<Massa>(perfil, '/v1/simulador/massa');
   const bancos = useBff<{ itens: { endereco: string; nome: string; situacao: string }[] }>(perfil, '/v1/simulador/bancos');
   const [aba, setAba] = useState<AbaDaMassa>('Clientes');
@@ -155,7 +172,9 @@ export function MassaDoSimulador({ perfil, podeAlterar }: Props) {
               </div>
             ))}
           </div>
-          {aba === 'Clientes' && <Clientes perfil={perfil} podeAlterar={podeAlterar} bancos={ativos} perfis={massa.estado.dados.perfis} avisar={recarregar} />}
+          {aba === 'Clientes' && (
+            <Clientes perfil={perfil} podeAlterar={podeAlterar} consentimentos={consentimentos} bancos={ativos} perfis={massa.estado.dados.perfis} avisar={recarregar} />
+          )}
           {aba === 'Lotes' && <Lotes perfil={perfil} podeAlterar={podeAlterar} distribuicoes={massa.estado.dados.distribuicoes} bancos={ativos} avisar={recarregar} />}
           {aba === 'Distribuições' && (
             <Distribuicoes perfil={perfil} podeAlterar={podeAlterar} distribuicoes={massa.estado.dados.distribuicoes} bancos={ativos} perfis={massa.estado.dados.perfis} avisar={recarregar} />
@@ -172,7 +191,7 @@ export function MassaDoSimulador({ perfil, podeAlterar }: Props) {
 type Aba = { perfil: PerfilDeTeste; podeAlterar: boolean; avisar: (texto: string) => Promise<void> };
 type Banco = { endereco: string; nome: string };
 
-function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { bancos: Banco[]; perfis: { nome: string }[] }) {
+function Clientes({ perfil, podeAlterar, consentimentos, bancos, perfis, avisar }: Aba & { consentimentos: AcessoAosConsentimentos; bancos: Banco[]; perfis: { nome: string }[] }) {
   const [banco, setBanco] = useState('');
   const escolhido = banco || bancos[0]?.endereco || '';
   const [versao, setVersao] = useState(0);
@@ -306,6 +325,7 @@ function Clientes({ perfil, podeAlterar, bancos, perfis, avisar }: Aba & { banco
           perfil={perfil}
           documento={painel.documento}
           podeAdicionar={podeAlterar}
+          consentimentosLiberados={consentimentos}
           adicionar={(c) => abrir({ tipo: 'produto', cliente: c })}
           fechar={() => setPainel(null)}
         />
@@ -387,17 +407,20 @@ function DetalheDoClienteNoPainel({
   perfil,
   documento,
   podeAdicionar,
+  consentimentosLiberados,
   adicionar,
   fechar,
 }: {
   perfil: PerfilDeTeste;
   documento: string;
   podeAdicionar: boolean;
+  consentimentosLiberados: AcessoAosConsentimentos;
   adicionar: (cliente: Cliente) => void;
   fechar: () => void;
 }) {
   const [detalhe, setDetalhe] = useState<DetalheDoCliente | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
+  const [leitura, setLeitura] = useState(0);
   useEffect(() => {
     let vivo = true;
     void pedir<DetalheDoCliente>(perfil, '/v1/simulador/massa/clientes/consultas', { metodo: 'POST', corpo: { documento } }).then((r) => {
@@ -408,7 +431,7 @@ function DetalheDoClienteNoPainel({
     return () => {
       vivo = false;
     };
-  }, [perfil, documento]);
+  }, [perfil, documento, leitura]);
   const cliente = detalhe?.cliente;
   const recursos = detalhe?.recursos ?? [];
   const consentimentos = detalhe?.consentimentos ?? [];
@@ -458,29 +481,14 @@ function DetalheDoClienteNoPainel({
               </tbody>
             </table>
           )}
-          <h3>Consentimentos ({consentimentos.length})</h3>
-          {consentimentos.length === 0 ? (
-            <p className="vazio">Este cliente ainda não tem consentimento.</p>
-          ) : (
-            <table className="tabela" aria-label="Consentimentos do cliente">
-              <thead>
-                <tr>
-                  <th>Consentimento</th>
-                  <th>Banco</th>
-                  <th>Estado</th>
-                </tr>
-              </thead>
-              <tbody>
-                {consentimentos.map((c) => (
-                  <tr key={c.consentId}>
-                    <th scope="row">{c.consentId}</th>
-                    <td>{c.banco}</td>
-                    <td>{c.estado}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          )}
+          <ConsentimentosDoCliente
+            perfil={perfil}
+            documento={documento}
+            consentimentos={consentimentos}
+            podeVer={consentimentosLiberados.ver}
+            podeAlterar={consentimentosLiberados.alterar}
+            mudou={() => setLeitura((n) => n + 1)}
+          />
         </>
       )}
       <div className="acoes">
@@ -985,11 +993,25 @@ interface Consentimento {
   recursos?: { resourceId: string; estado: string; tipo?: string }[];
 }
 
-/** T44 — Consentimentos do Simulador: os de um cliente fictício, com as ações do estado, e "+ Novo consentimento". */
-export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
-  const [documento, setDocumento] = useState('');
-  const [cliente, setCliente] = useState<{ documento: string; consentimentos: Consentimento[] } | null>(null);
-  const [problema, setProblema] = useState<Problema | null>(null);
+/**
+ * Os consentimentos de um cliente fictício, dentro da gaveta "Ver" da Massa de dados (antes, a tela T44): a lista, as
+ * ações conforme o estado (Recursos, Revogar, Aprovar ou Recusar alçada) e "+ Novo consentimento".
+ */
+function ConsentimentosDoCliente({
+  perfil,
+  documento,
+  consentimentos,
+  podeVer,
+  podeAlterar,
+  mudou,
+}: {
+  perfil: PerfilDeTeste;
+  documento: string;
+  consentimentos: Consentimento[];
+  podeVer: boolean;
+  podeAlterar: boolean;
+  mudou: () => void;
+}) {
   const [aviso, setAviso] = useState<string | null>(null);
   const [painel, setPainel] = useState<
     { tipo: 'novo' } | { tipo: 'revogar' | 'aprovar' | 'recusar'; c: Consentimento } | { tipo: 'recursos'; c: Consentimento } | null
@@ -1003,15 +1025,9 @@ export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
   const [quem, setQuem] = useState<'cliente' | 'banco'>('cliente');
   const [estadosNovos, setEstadosNovos] = useState<Record<string, string>>({});
 
-  const buscar = async (doc = documento) => {
-    const r = await pedir<{ cliente: { documento: string }; consentimentos: Consentimento[] }>(perfil, '/v1/simulador/massa/clientes/consultas', { metodo: 'POST', corpo: { documento: doc.trim() } });
-    setProblema(r.ok ? null : r.problema);
-    setCliente(r.ok ? { documento: r.dados.cliente.documento, consentimentos: r.dados.consentimentos ?? [] } : null);
-  };
-
   const carregarOpcoes = async (b: string) => {
     setBanco(b);
-    const r = await pedir<NonNullable<typeof opcoes>>(perfil, '/v1/simulador/consentimentos/opcoes', { metodo: 'POST', corpo: { cliente: cliente!.documento, banco: b } });
+    const r = await pedir<NonNullable<typeof opcoes>>(perfil, '/v1/simulador/consentimentos/opcoes', { metodo: 'POST', corpo: { cliente: documento, banco: b } });
     setOpcoes(r.ok ? r.dados : null);
     setGrupos([]);
     setReceptora(r.ok ? (r.dados.receptoras[0]?.organisationId ?? '') : '');
@@ -1026,59 +1042,54 @@ export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
 
   const depois = async (texto: string) => {
     setAviso(texto);
-    await buscar(cliente!.documento);
+    mudou();
   };
 
   const permissoes = [...new Set((opcoes?.grupos ?? []).filter((g) => grupos.includes(g.nome)).flatMap((g) => g.permissoes))];
 
   return (
-    <section>
-      <Topo titulo="Simulador › Consentimentos" explicacao="Crie e mude consentimentos de teste nos bancos simulados, como se o cliente tivesse autorizado." />
-      <Aviso texto={aviso} />
-      <form
-        className="acoes"
-        onSubmit={(e) => {
-          e.preventDefault();
-          void buscar();
-        }}
-      >
-        <label className="campo">
-          Documento do cliente fictício
-          <input value={documento} onChange={(e) => setDocumento(e.target.value)} />
-        </label>
-        <button type="submit" disabled={documento.trim().length === 0}>
-          Ver consentimentos
-        </button>
-        {podeAlterar && cliente && (
-          <button type="button" onClick={() => { setPainel({ tipo: 'novo' }); setOpcoes(null); setBanco(''); }}>
+    <>
+      <div className="titulo-com-acao">
+        <h3>Consentimentos ({consentimentos.length})</h3>
+        {podeAlterar && (
+          <button
+            type="button"
+            onClick={() => {
+              setPainel({ tipo: 'novo' });
+              setOpcoes(null);
+              setBanco('');
+            }}
+          >
             + Novo consentimento
           </button>
         )}
-      </form>
-      {problema && <ProblemaNaTela problema={problema} />}
-      {cliente && cliente.consentimentos.length === 0 && <p className="vazio">Este cliente ainda não tem consentimento.</p>}
-      {cliente && cliente.consentimentos.length > 0 && (
-        <table className="tabela" aria-label="Consentimentos">
+      </div>
+      <Aviso texto={aviso} />
+      {consentimentos.length === 0 && <p className="vazio">Este cliente ainda não tem consentimento.</p>}
+      {consentimentos.length > 0 && (
+        <table className="tabela" aria-label="Consentimentos do cliente">
           <thead>
             <tr>
-              <th>consentId</th>
+              <th>Consentimento</th>
               <th>Banco</th>
               <th>Estado</th>
-              <th>Permissões</th>
               <th>Ações</th>
             </tr>
           </thead>
           <tbody>
-            {cliente.consentimentos.map((c) => (
+            {consentimentos.map((c) => (
               <tr key={c.consentId}>
-                <th scope="row">{c.consentId}</th>
+                <th scope="row" title={`${(c.permissoes ?? []).length} permissões`}>
+                  {c.consentId}
+                </th>
                 <td>{c.banco}</td>
                 <td>{c.estado}</td>
-                <td>{c.permissoes.length}</td>
-                <td>
-                  <button type="button" aria-label={`Recursos de ${c.consentId}`} onClick={() => void abrirRecursos(c)}>
-                    Recursos
-                  </button>
+                <td className="acoes-da-linha">
+                  {podeVer && (
+                    <button type="button" aria-label={`Recursos de ${c.consentId}`} onClick={() => void abrirRecursos(c)}>
+                      Recursos
+                    </button>
+                  )}
                   {podeAlterar &&
                     acoesDoConsentimento(c.estado).map((a) => (
                       <button key={a} type="button" aria-label={`${a === 'revogar' ? 'Revogar' : a === 'aprovar' ? 'Aprovar alçada' : 'Recusar alçada'} ${c.consentId}`} onClick={() => setPainel({ tipo: a, c })}>
@@ -1097,7 +1108,7 @@ export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
           pronto={banco.length > 0 && permissoes.length > 0 && receptora.length > 0}
           fechar={() => setPainel(null)}
           salvar={async (motivo) => {
-            const r = await escrever<{ consentId?: string }>(perfil, 'POST', '/v1/simulador/consentimentos', { cliente: cliente!.documento, banco, receptora, permissoes, ...(prazo ? { prazoMeses: Number(prazo) } : {}) }, motivo);
+            const r = await escrever<{ consentId?: string }>(perfil, 'POST', '/v1/simulador/consentimentos', { cliente: documento, banco, receptora, permissoes, ...(prazo ? { prazoMeses: Number(prazo) } : {}) }, motivo);
             if (!r.ok) return r.problema;
             await depois(`Consentimento criado${r.dados.consentId ? `: ${r.dados.consentId}` : ''}.`);
             return null;
@@ -1178,11 +1189,11 @@ export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
           <h2>Recursos de {painel.c.consentId}</h2>
           {(painel.c.recursos ?? []).length === 0 && <p className="vazio">Sem recursos neste consentimento.</p>}
           {(painel.c.recursos ?? []).map((r) => (
-            <p key={r.resourceId}>
-              <strong>
-                {r.resourceId}
-                {r.tipo ? ` (${r.tipo})` : ''}
-              </strong>{' '}
+            <div key={r.resourceId} className="campo">
+              <span>
+                <strong>{r.resourceId}</strong>
+                {r.tipo && <span className="explicacao"> {r.tipo}</span>}
+              </span>
               <select aria-label={`Estado de ${r.resourceId}`} disabled={!podeAlterar} value={estadosNovos[r.resourceId] ?? r.estado} onChange={(e) => setEstadosNovos({ ...estadosNovos, [r.resourceId]: e.target.value })}>
                 {estadosDoRecurso(r.estado).map((e) => (
                   <option key={e} value={e}>
@@ -1190,13 +1201,14 @@ export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
                   </option>
                 ))}
               </select>
-            </p>
+            </div>
           ))}
           {podeAlterar && Object.keys(estadosNovos).length > 0 && (
             <Painel
               titulo="Mudar o estado dos recursos"
+              embutido
               pronto
-              fechar={() => setPainel(null)}
+              fechar={() => setEstadosNovos({})}
               salvar={async (motivo) => {
                 for (const [resourceId, estado] of Object.entries(estadosNovos)) {
                   const r = await escrever(perfil, 'PUT', `/v1/simulador/recursos/${encodeURIComponent(resourceId)}/estado`, { estado }, motivo);
@@ -1209,12 +1221,16 @@ export function ConsentimentosDoSimulador({ perfil, podeAlterar }: Props) {
               <p>{Object.keys(estadosNovos).length} recurso(s) com estado novo.</p>
             </Painel>
           )}
-          <button type="button" onClick={() => setPainel(null)}>
-            Fechar
-          </button>
+          {Object.keys(estadosNovos).length === 0 && (
+            <div className="acoes">
+              <button type="button" onClick={() => setPainel(null)}>
+                Fechar
+              </button>
+            </div>
+          )}
         </PainelLateral>
       )}
-    </section>
+    </>
   );
 }
 
