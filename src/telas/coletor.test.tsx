@@ -64,7 +64,13 @@ function coletor(extra: Record<string, unknown> = {}) {
       return { corpo: { chave: 'coletor.cota', versao: '"2"', auditoriaId: 'a1' } };
     },
     'PUT /v1/configuracao/itens/coletor.fluxos': { corpo: { chave: 'coletor.fluxos', versao: '"2"', auditoriaId: 'a2' } },
+    [`GET /v1/configuracao/itens/coletor.transmissoras.${ALFA}`]: () => ({
+      corpo: { chave: `coletor.transmissoras.${ALFA}`, nome: 'Banco Alfa', versao: '"1"', valor: { organisationId: ALFA, nome: 'Banco Alfa', ativa } },
+    }),
     [`PUT /v1/configuracao/itens/coletor.transmissoras.${ALFA}`]: (p: PedidoFeito) => {
+      if (p.cabecalhos['If-Match'] !== '"1"') {
+        return { status: 428, corpo: { title: 'Recarregue o item para ver o valor atual antes de mudar.', status: 428 } };
+      }
       const valor = (p.corpo as { valor: { ativa?: boolean } }).valor;
       ativa = valor.ativa ?? ativa;
       return { corpo: { chave: `coletor.transmissoras.${ALFA}`, versao: '"2"', auditoriaId: 'a3' } };
@@ -221,7 +227,9 @@ describe('T33 transmissoras', () => {
     await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
     expect(await screen.findByText(/Mudança aplicada/)).toBeInTheDocument();
     expect(await within(tabela).findByText('? inativa')).toBeInTheDocument();
-    expect(pedidos.find((p) => p.metodo === 'PUT')!.corpo).toEqual({ valor: { ativa: false } });
+    const put = pedidos.find((p) => p.metodo === 'PUT')!;
+    expect(put.corpo).toEqual({ valor: { ativa: false } });
+    expect(put.cabecalhos['If-Match']).toBe('"1"');
 
     await u.click(screen.getByRole('button', { name: 'Reativar Banco Alfa' }));
     expect(screen.getByRole('complementary', { name: 'Reativar Banco Alfa' })).toBeInTheDocument();
