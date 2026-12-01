@@ -5,19 +5,19 @@ import { EU_ENGENHARIA, SITUACAO, bffFalso } from '../testes/bffFalso';
 
 const usuario = () => userEvent.setup();
 
-const SICOOB = 'aaaaaaaa-0000-4000-8000-000000000001';
-const ITAU = 'aaaaaaaa-0000-4000-8000-000000000002';
-const INTER = 'aaaaaaaa-0000-4000-8000-000000000003';
+const ALFA = 'aaaaaaaa-0000-4000-8000-000000000001';
+const BETA = 'aaaaaaaa-0000-4000-8000-000000000002';
+const GAMA = 'aaaaaaaa-0000-4000-8000-000000000003';
 
 const contagem = { total: 0, ativos: 0, desligados: 0, emQuarentena: 0, bloqueados: 0, vencidos: 0 };
 
 const SAUDE = {
   semaforo: 'amarelo',
-  motivo: 'HML-Sicoob com atraso',
+  motivo: 'Banco Alfa com atraso',
   atualizadoEm: '2026-11-30T13:00:00.000Z',
   transmissoras: [
-    { nome: 'HML-Sicoob', organisationId: SICOOB, cor: 'amarelo', vencidos: 42, atrasoMinutos: 12, coletasUltimaHora: 311, taxaDeErro: 0.0032, respostas429: 7 },
-    { nome: 'HML-Itaú', organisationId: ITAU, cor: 'verde', vencidos: 0, coletasUltimaHora: 500, taxaDeErro: 0 },
+    { nome: 'Banco Alfa', organisationId: ALFA, cor: 'amarelo', vencidos: 42, atrasoMinutos: 12, coletasUltimaHora: 311, taxaDeErro: 0.0032, respostas429: 7 },
+    { nome: 'Banco Beta', organisationId: BETA, cor: 'verde', vencidos: 0, coletasUltimaHora: 500, taxaDeErro: 0 },
   ],
   releitura: {
     ultima: { tipo: 'mudancas', inicio: '2026-11-30T12:58:00.000Z', fim: '2026-11-30T12:58:04.000Z', resultado: 'ok', lidos: 30, gravados: 3 },
@@ -30,15 +30,15 @@ const RESUMO = {
   atualizadoEm: '2026-11-30T13:00:00.000Z',
   totais: { ...contagem, total: 1300, ativos: 1240, vencidos: 42 },
   itens: [
-    { ...contagem, organisationId: SICOOB, nome: 'HML-Sicoob', ativa: true, total: 650, ativos: 600, vencidos: 42, atrasoMinutos: 12, ultimaColetaEm: '2026-11-30T12:59:00.000Z' },
-    { ...contagem, organisationId: ITAU, nome: 'HML-Itaú', ativa: true, total: 650, ativos: 640, vencidos: 0, atrasoMinutos: null, ultimaColetaEm: '2026-11-30T12:50:00.000Z' },
+    { ...contagem, organisationId: ALFA, nome: 'Banco Alfa', ativa: true, total: 650, ativos: 600, vencidos: 42, atrasoMinutos: 12, ultimaColetaEm: '2026-11-30T12:59:00.000Z' },
+    { ...contagem, organisationId: BETA, nome: 'Banco Beta', ativa: true, total: 650, ativos: 640, vencidos: 0, atrasoMinutos: null, ultimaColetaEm: '2026-11-30T12:50:00.000Z' },
   ],
 };
 
 const FATURA = {
   fluxoId: 'f1',
-  transmissora: 'HML-Sicoob',
-  organisationId: SICOOB,
+  transmissora: 'Banco Alfa',
+  organisationId: ALFA,
   consentId: 'urn:c:1',
   resourceId: 'cartao-1',
   familia: 'cartao',
@@ -79,7 +79,7 @@ const rotas = {
   'GET /v1/coletor/saude': { corpo: SAUDE },
   'GET /v1/coletor/fluxos/resumo': { corpo: RESUMO },
   [`GET ${AGENDA}`]: { corpo: { itens: [FATURA, TRANSACOES], proximoCursor: null } },
-  [`GET ${AGENDA}&transmissora=${SICOOB}`]: { corpo: { itens: [FATURA], proximoCursor: null } },
+  [`GET ${AGENDA}&transmissora=${ALFA}`]: { corpo: { itens: [FATURA], proximoCursor: null } },
 };
 
 const linhaDe = (tabela: HTMLElement, nome: string) => within(tabela).getByRole('rowheader', { name: nome }).closest('tr')!;
@@ -92,7 +92,7 @@ describe('T30 saúde do Coletor com o resumo dos fluxos', () => {
     const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
     expect(screen.getByText('atualizado às 10:00:00 · a cada 30 s')).toBeInTheDocument();
     const faixa = screen.getByRole('status', { name: 'Resumo da coleta' });
-    expect(faixa).toHaveTextContent('1.240 fluxos ativos: 1.198 em dia, 42 atrasados. O mais atrasado está há 12 min, no HML-Sicoob. Taxa de erro de 0,3% no HML-Sicoob.');
+    expect(faixa).toHaveTextContent('1.240 fluxos ativos: 1.198 em dia, 42 atrasados. O mais atrasado está há 12 min, no Banco Alfa. Taxa de erro de 0,3% no Banco Alfa.');
     expect(faixa).toHaveClass('cor-fundo-amarelo');
 
     expect(screen.getByRole('article', { name: 'Em dia' })).toHaveTextContent('1.198de 1.240 fluxos ativos');
@@ -103,24 +103,24 @@ describe('T30 saúde do Coletor com o resumo dos fluxos', () => {
     const titulos = within(tabela).getAllByRole('columnheader');
     expect(titulos.map((t) => t.textContent)).toEqual(['Transmissora', 'Situação', 'Fluxos ativos', 'Em dia', 'Atrasados', 'Última coleta', 'Na última hora']);
     expect(titulos.every((t) => (t.getAttribute('title') ?? '').length > 10)).toBe(true);
-    const sicoob = linhaDe(tabela, 'HML-Sicoob');
-    expect(within(sicoob).getAllByRole('cell').map((c) => c.textContent)).toEqual(['!Atenção', '600', '558', '42 · 12 min', 'há 1 min', '310 ok · 1 erro']);
-    const itau = linhaDe(tabela, 'HML-Itaú');
-    expect(within(itau).getAllByRole('cell').map((c) => c.textContent)).toEqual(['✓Em dia', '640', '640', '0', 'há 10 min', '500 ok · 0 erros']);
+    const alfa = linhaDe(tabela, 'Banco Alfa');
+    expect(within(alfa).getAllByRole('cell').map((c) => c.textContent)).toEqual(['!Atenção', '600', '558', '42 · 12 min', 'há 1 min', '310 ok · 1 erro']);
+    const beta = linhaDe(tabela, 'Banco Beta');
+    expect(within(beta).getAllByRole('cell').map((c) => c.textContent)).toEqual(['✓Em dia', '640', '640', '0', 'há 10 min', '500 ok · 0 erros']);
     expect(tabela.textContent).not.toMatch(/undefined|NaN/);
 
     await usuario().click(screen.getByText('Detalhes técnicos'));
     const detalhes = screen.getByRole('table', { name: 'Detalhes por transmissora' });
-    expect(within(linhaDe(detalhes, 'HML-Sicoob')).getAllByRole('cell')[4]).toHaveTextContent('7');
+    expect(within(linhaDe(detalhes, 'Banco Alfa')).getAllByRole('cell')[4]).toHaveTextContent('7');
     expect(screen.getByText('Nenhum alerta aberto.')).toBeInTheDocument();
   });
 
   it('transmissora parada deixa a faixa vermelha', async () => {
     bffFalso({
       ...rotas,
-      'GET /v1/coletor/saude': { corpo: { ...SAUDE, semaforo: 'vermelho', transmissoras: [{ nome: 'HML-Inter', organisationId: INTER, cor: 'vermelho', vencidos: 4, atrasoMinutos: 90 }] } },
+      'GET /v1/coletor/saude': { corpo: { ...SAUDE, semaforo: 'vermelho', transmissoras: [{ nome: 'Banco Gama', organisationId: GAMA, cor: 'vermelho', vencidos: 4, atrasoMinutos: 90 }] } },
       'GET /v1/coletor/fluxos/resumo': {
-        corpo: { ...RESUMO, totais: { ...contagem, total: 4, ativos: 4, vencidos: 4 }, itens: [{ ...contagem, organisationId: INTER, nome: 'HML-Inter', total: 4, ativos: 4, vencidos: 4, atrasoMinutos: 90, ultimaColetaEm: null }] },
+        corpo: { ...RESUMO, totais: { ...contagem, total: 4, ativos: 4, vencidos: 4 }, itens: [{ ...contagem, organisationId: GAMA, nome: 'Banco Gama', total: 4, ativos: 4, vencidos: 4, atrasoMinutos: 90, ultimaColetaEm: null }] },
       },
     });
     render(<App />);
@@ -128,8 +128,8 @@ describe('T30 saúde do Coletor com o resumo dos fluxos', () => {
     const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
     const faixa = screen.getByRole('status', { name: 'Resumo da coleta' });
     expect(faixa).toHaveClass('cor-fundo-vermelho');
-    expect(faixa).toHaveTextContent('4 fluxos ativos: 0 em dia, 4 atrasados. O mais atrasado está há 1 h 30 min, no HML-Inter. Parado: HML-Inter.');
-    expect(within(linhaDe(tabela, 'HML-Inter')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['✕Parado', '4', '0', '4 · 1 h 30 min', '—', '—']);
+    expect(faixa).toHaveTextContent('4 fluxos ativos: 0 em dia, 4 atrasados. O mais atrasado está há 1 h 30 min, no Banco Gama. Parado: Banco Gama.');
+    expect(within(linhaDe(tabela, 'Banco Gama')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['✕Parado', '4', '0', '4 · 1 h 30 min', '—', '—']);
   });
 
   it('sem o resumo dos fluxos, mostra o que a saúde manda e esconde as colunas do resumo', async () => {
@@ -143,9 +143,9 @@ describe('T30 saúde do Coletor com o resumo dos fluxos', () => {
     const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
     expect(await screen.findByText(/O resumo dos fluxos não veio/)).toBeInTheDocument();
     expect(within(tabela).getAllByRole('columnheader').map((t) => t.textContent)).toEqual(['Transmissora', 'Situação', 'Atrasados', 'Na última hora']);
-    expect(within(linhaDe(tabela, 'HML-Sicoob')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['!Atenção', '42 · 12 min', '310 ok · 1 erro']);
+    expect(within(linhaDe(tabela, 'Banco Alfa')).getAllByRole('cell').map((c) => c.textContent)).toEqual(['!Atenção', '42 · 12 min', '310 ok · 1 erro']);
     expect(screen.getByRole('article', { name: 'Em dia' })).toHaveTextContent('—sem o resumo dos fluxos');
-    expect(screen.getByRole('status', { name: 'Resumo da coleta' })).toHaveTextContent('42 fluxos atrasados. O mais atrasado está há 12 min, no HML-Sicoob.');
+    expect(screen.getByRole('status', { name: 'Resumo da coleta' })).toHaveTextContent('42 fluxos atrasados. O mais atrasado está há 12 min, no Banco Alfa.');
     const lista = screen.getByRole('article', { name: 'Lista de consentimentos' });
     expect(lista).toHaveTextContent('falhou há 2 minNenhuma deu certo ainda.');
     expect(lista).toHaveClass('cor-fundo-vermelho');
@@ -157,13 +157,13 @@ describe('T30 saúde do Coletor com o resumo dos fluxos', () => {
     render(<App />);
     const u = usuario();
     await u.click(await screen.findByText('Saúde'));
-    await u.click(await screen.findByRole('button', { name: 'HML-Sicoob' }));
+    await u.click(await screen.findByRole('button', { name: 'Banco Alfa' }));
     expect(await screen.findByRole('heading', { name: 'Coletor › Agenda da coleta' })).toBeInTheDocument();
     expect(await screen.findByText('urn:c:1')).toBeInTheDocument();
     expect(screen.queryByText('urn:c:2')).toBeNull();
-    expect(pedidos.some((p) => p.url === `${AGENDA}&transmissora=${SICOOB}`)).toBe(true);
-    expect(window.location.hash).toBe(`#T34?transmissora=${SICOOB}`);
-    expect(screen.getByLabelText('Transmissora')).toHaveValue(SICOOB);
+    expect(pedidos.some((p) => p.url === `${AGENDA}&transmissora=${ALFA}`)).toBe(true);
+    expect(window.location.hash).toBe(`#T34?transmissora=${ALFA}`);
+    expect(screen.getByLabelText('Transmissora')).toHaveValue(ALFA);
   });
 
   it('sem a T34 no menu, o nome da transmissora não é link', async () => {
@@ -172,7 +172,7 @@ describe('T30 saúde do Coletor com o resumo dos fluxos', () => {
     render(<App />);
     await usuario().click(await screen.findByText('Saúde'));
     const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
-    expect(within(tabela).getByRole('rowheader', { name: 'HML-Sicoob' })).toBeInTheDocument();
+    expect(within(tabela).getByRole('rowheader', { name: 'Banco Alfa' })).toBeInTheDocument();
     expect(within(tabela).queryByRole('button')).toBeNull();
   });
 });
@@ -186,7 +186,7 @@ describe('T34 agenda da coleta', () => {
     const tabela = await screen.findByRole('table', { name: 'Agenda da coleta' });
     const [, fatura, transacoes] = within(tabela).getAllByRole('row');
     expect(within(fatura!).getAllByRole('cell').map((c) => c.textContent)).toEqual([
-      'HML-Sicooburn:c:1',
+      'Banco Alfaurn:c:1',
       'Faturas do cartãocartao-1',
       'todo mês',
       '30/11 às 09:00o banco não respondeu2ª falha seguida',
@@ -194,7 +194,7 @@ describe('T34 agenda da coleta', () => {
       '29/11/2026',
     ]);
     expect(within(transacoes!).getAllByRole('cell').map((c) => c.textContent)).toEqual([
-      'HML-Sicooburn:c:2',
+      'Banco Alfaurn:c:2',
       'Transações do cartãocartao-2',
       'a cada 6 dias',
       '—deu certo',
@@ -217,7 +217,7 @@ describe('T34 agenda da coleta', () => {
       [`GET ${AGENDA}&estado=ativo&familia=cartao&atrasados=true`]: { corpo: { itens: [] } },
       [`GET ${AGENDA}&estado=ativo&familia=cartao&atrasados=true&consentId=urn%3Ac%3A1`]: { corpo: { itens: [FATURA] } },
       [`GET ${AGENDA}&estado=ativo&familia=cartao&atrasados=true&resourceId=cartao-1`]: { corpo: { itens: [FATURA] } },
-      [`GET ${AGENDA}&estado=ativo&transmissora=${ITAU}&familia=cartao&atrasados=true&resourceId=cartao-1`]: { corpo: { itens: [] } },
+      [`GET ${AGENDA}&estado=ativo&transmissora=${BETA}&familia=cartao&atrasados=true&resourceId=cartao-1`]: { corpo: { itens: [] } },
     });
     render(<App />);
     const u = usuario();
@@ -239,7 +239,7 @@ describe('T34 agenda da coleta', () => {
 
     await u.clear(screen.getByLabelText('Consentimento ou recurso'));
     await u.type(screen.getByLabelText('Consentimento ou recurso'), 'cartao-1{Enter}');
-    await u.selectOptions(screen.getByLabelText('Transmissora'), 'HML-Itaú');
+    await u.selectOptions(screen.getByLabelText('Transmissora'), 'Banco Beta');
     expect(await screen.findByText('Nenhum fluxo com esses filtros.')).toBeInTheDocument();
 
     expect(pedidos.map((p) => p.url).filter((url) => url.startsWith('/v1/coletor/fluxos?'))).toEqual([
@@ -249,7 +249,7 @@ describe('T34 agenda da coleta', () => {
       `${AGENDA}&estado=ativo&familia=cartao&atrasados=true`,
       `${AGENDA}&estado=ativo&familia=cartao&atrasados=true&consentId=urn%3Ac%3A1`,
       `${AGENDA}&estado=ativo&familia=cartao&atrasados=true&resourceId=cartao-1`,
-      `${AGENDA}&estado=ativo&transmissora=${ITAU}&familia=cartao&atrasados=true&resourceId=cartao-1`,
+      `${AGENDA}&estado=ativo&transmissora=${BETA}&familia=cartao&atrasados=true&resourceId=cartao-1`,
     ]);
   });
 
@@ -274,12 +274,12 @@ describe('T34 agenda da coleta', () => {
   });
 
   it('abre filtrada pelo endereço ao recarregar, mesmo sem o resumo', async () => {
-    window.location.hash = `#T34?transmissora=${SICOOB}`;
+    window.location.hash = `#T34?transmissora=${ALFA}`;
     const pedidos = bffFalso({ ...rotas, 'GET /v1/coletor/fluxos/resumo': { status: 503, corpo: { title: 'O Coletor não respondeu.', status: 503 } } });
     render(<App />);
     expect(await screen.findByText('urn:c:1')).toBeInTheDocument();
-    expect(pedidos.some((p) => p.url === `${AGENDA}&transmissora=${SICOOB}`)).toBe(true);
-    expect(screen.getByLabelText('Transmissora')).toHaveValue(SICOOB);
+    expect(pedidos.some((p) => p.url === `${AGENDA}&transmissora=${ALFA}`)).toBe(true);
+    expect(screen.getByLabelText('Transmissora')).toHaveValue(ALFA);
   });
 
   it('mostra o erro da lista', async () => {

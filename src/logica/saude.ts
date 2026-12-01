@@ -102,7 +102,7 @@ export function pior(a: Cor, b: Cor): Cor {
 
 /**
  * A faixa do topo da T30, em frase única e na cor da pior situação: "1.240 fluxos ativos: 1.198 em dia, 42 atrasados.
- * O mais atrasado está há 12 min, no HML-Sicoob." e, quando houver, o motivo (parada, taxa de erro ou o da saúde).
+ * O mais atrasado está há 12 min, no Banco Alfa." e, quando houver, o motivo (parada, taxa de erro ou o da saúde).
  */
 export function fraseDoTopo(saude: Pick<SaudeDoColetor, 'semaforo' | 'motivo'>, linhas: readonly LinhaDaTransmissora[], numeros: Cartoes): { cor: Cor; texto: string } {
   const frases: string[] = [];
