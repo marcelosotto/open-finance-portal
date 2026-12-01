@@ -1025,7 +1025,7 @@ function Limpeza({ perfil, podeAlterar, bancos, avisar }: Aba & { bancos: Banco[
   };
 
   if (!podeAlterar) {
-    return <p className="vazio">Só a Configuração limpa a massa.</p>;
+    return <p className="vazio">Só a Engenharia limpa a massa.</p>;
   }
 
   return (

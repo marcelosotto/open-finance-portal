@@ -21,11 +21,16 @@ describe('perfis de teste (RN05, ADR-010)', () => {
     expect(perfilGuardado(undefined).codigo).toBe('atendimento');
   });
 
+  it('só há Atendimento e Engenharia; o antigo "configuracao" guardado cai no padrão', () => {
+    expect(PERFIS.map((p) => p.codigo)).toEqual(['atendimento', 'engenharia']);
+    expect(perfilGuardado({ getItem: () => 'configuracao' }).codigo).toBe('atendimento');
+  });
+
   it('guarda só o código do perfil', () => {
     const guardado: string[] = [];
-    guardarPerfil({ setItem: (_, v) => guardado.push(v) }, PERFIS[2]!);
-    guardarPerfil(undefined, PERFIS[2]!);
-    expect(guardado).toEqual(['configuracao']);
+    guardarPerfil({ setItem: (_, v) => guardado.push(v) }, PERFIS[1]!);
+    guardarPerfil(undefined, PERFIS[1]!);
+    expect(guardado).toEqual(['engenharia']);
   });
 });
 

@@ -25,7 +25,7 @@ function coletor(extra: Record<string, unknown> = {}) {
   let teto = 20;
   let ativa = true;
   return bffFalso({
-    'GET /v1/eu': (p: PedidoFeito) => ({ corpo: p.cabecalhos['X-Perfil-Teste'] === 'engenharia' ? eu('engenharia', ['ver']) : eu('configuracao', ['ver', 'alterar']) }),
+    'GET /v1/eu': (p: PedidoFeito) => ({ corpo: p.cabecalhos['X-Perfil-Teste'] === 'atendimento' ? eu('atendimento', ['ver']) : eu('engenharia', ['ver', 'alterar']) }),
     'GET /v1/situacao': { corpo: SITUACAO },
     'GET /v1/configuracao/itens?modulo=coletor': () => ({
       corpo: {
@@ -35,7 +35,7 @@ function coletor(extra: Record<string, unknown> = {}) {
             nome: 'Cota da coleta',
             versao: `"${teto === 20 ? 1 : 2}"`,
             valor: { tetoDaColetaPct: teto, paradaPeloTotalPct: 70 },
-            ultimaMudanca: teto === 20 ? null : { usuario: 'caio.teste', motivo: 'mais folga para a coleta', em: '2026-11-28T13:00:00.000Z' },
+            ultimaMudanca: teto === 20 ? null : { usuario: 'igor.teste', motivo: 'mais folga para a coleta', em: '2026-11-28T13:00:00.000Z' },
           },
           {
             chave: 'coletor.filtro-mqd',
@@ -70,7 +70,7 @@ function coletor(extra: Record<string, unknown> = {}) {
       return { corpo: { chave: `coletor.transmissoras.${ALFA}`, versao: '"2"', auditoriaId: 'a3' } };
     },
     'GET /v1/configuracao/auditoria?chave=coletor.cota&limite=20': {
-      corpo: { itens: [{ id: 'h1', em: '2026-11-28T13:00:00.000Z', usuario: 'caio.teste', motivo: 'mais folga para a coleta', resultado: 'aplicada' }, { id: 'h2', em: '2026-11-28T12:00:00.000Z', usuario: 'livia.teste', motivo: 'teste recusado', resultado: 'recusada_pelo_modulo' }] },
+      corpo: { itens: [{ id: 'h1', em: '2026-11-28T13:00:00.000Z', usuario: 'igor.teste', motivo: 'mais folga para a coleta', resultado: 'aplicada' }, { id: 'h2', em: '2026-11-28T12:00:00.000Z', usuario: 'livia.teste', motivo: 'teste recusado', resultado: 'recusada_pelo_modulo' }] },
     },
     'GET /v1/configuracao/auditoria?chave=coletor.filtro-mqd&limite=20': { corpo: { itens: [] } },
     'GET /v1/configuracao/auditoria?chave=coletor.fluxos&limite=20': { status: 503, corpo: { title: 'A auditoria não respondeu.', status: 503 } },
@@ -79,16 +79,16 @@ function coletor(extra: Record<string, unknown> = {}) {
   });
 }
 
-async function entrar(perfil: 'configuracao' | 'engenharia', tela: string) {
+async function entrar(perfil: 'atendimento' | 'engenharia', tela: string) {
   window.localStorage.setItem('portal.perfil', perfil);
   render(<App />);
   await userEvent.setup().click(await screen.findByText(tela));
 }
 
 describe('T32 configuração do Coletor', () => {
-  it('abre em leitura e Configuração muda a cota com If-Match e X-Motivo', async () => {
+  it('abre em leitura e Engenharia muda a cota com If-Match e X-Motivo', async () => {
     const pedidos = coletor();
-    await entrar('configuracao', 'Configuração do Coletor');
+    await entrar('engenharia', 'Configuração do Coletor');
     const u = userEvent.setup();
     const cota = await screen.findByRole('table', { name: 'Valores de Cota da coleta' });
     expect(within(cota).getByText('20')).toBeInTheDocument();
@@ -103,7 +103,7 @@ describe('T32 configuração do Coletor', () => {
     await u.type(within(form).getByLabelText('Motivo da mudança'), 'mais folga para a coleta');
     await u.click(within(form).getByRole('button', { name: 'Salvar' }));
 
-    expect(await screen.findByText(/última mudança: caio.teste/)).toBeInTheDocument();
+    expect(await screen.findByText(/última mudança: igor.teste/)).toBeInTheDocument();
     const put = pedidos.find((p) => p.metodo === 'PUT')!;
     expect(put.cabecalhos['If-Match']).toBe('"1"');
     expect(put.cabecalhos['X-Motivo']).toBe('mais%20folga%20para%20a%20coleta');
@@ -122,7 +122,7 @@ describe('T32 configuração do Coletor', () => {
         },
       },
     });
-    await entrar('configuracao', 'Configuração do Coletor');
+    await entrar('engenharia', 'Configuração do Coletor');
     const u = userEvent.setup();
     await u.click(await screen.findByRole('button', { name: 'Editar Cota da coleta' }));
     const form = screen.getByRole('form', { name: 'Editar Cota da coleta' });
@@ -136,7 +136,7 @@ describe('T32 configuração do Coletor', () => {
 
   it('caixas de marcar nos métodos e nos fluxos; o desmarcado sai', async () => {
     const pedidos = coletor();
-    await entrar('configuracao', 'Configuração do Coletor');
+    await entrar('engenharia', 'Configuração do Coletor');
     const u = userEvent.setup();
     await u.click(await screen.findByRole('button', { name: 'Editar Filtro do MQD na biblioteca' }));
     const filtro = screen.getByRole('form', { name: 'Editar Filtro do MQD na biblioteca' });
@@ -158,16 +158,16 @@ describe('T32 configuração do Coletor', () => {
     expect(put.corpo).toEqual({ valor: { ligados: [{ familia: 'contas', fluxo: 'transacoes', periodicidade: 'P1D' }], versoesDesligadas: ['contas:v1'] } });
   });
 
-  it('Engenharia vê sem o Editar', async () => {
+  it('só com ver (Atendimento), vê sem o Editar', async () => {
     coletor();
-    await entrar('engenharia', 'Configuração do Coletor');
+    await entrar('atendimento', 'Configuração do Coletor');
     expect(await screen.findByRole('table', { name: 'Valores de Cota da coleta' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Editar/ })).not.toBeInTheDocument();
   });
 
   it('erro ao carregar', async () => {
     coletor({ 'GET /v1/configuracao/itens?modulo=coletor': { status: 503, corpo: { title: 'O Coletor não respondeu.', status: 503 } } });
-    await entrar('configuracao', 'Configuração do Coletor');
+    await entrar('engenharia', 'Configuração do Coletor');
     expect(await screen.findByText('O Coletor não respondeu.')).toBeInTheDocument();
   });
 });
@@ -175,11 +175,11 @@ describe('T32 configuração do Coletor', () => {
 describe('T32 histórico e antes e depois', () => {
   it('abre o histórico de cada seção', async () => {
     coletor();
-    await entrar('engenharia', 'Configuração do Coletor');
+    await entrar('atendimento', 'Configuração do Coletor');
     const u = userEvent.setup();
     await u.click(await screen.findByRole('button', { name: 'Histórico de Cota da coleta' }));
     const historico = await screen.findByRole('list', { name: 'Histórico de coletor.cota' });
-    expect(within(historico).getByText(/caio.teste · mais folga para a coleta · aplicada/)).toBeInTheDocument();
+    expect(within(historico).getByText(/igor.teste · mais folga para a coleta · aplicada/)).toBeInTheDocument();
     expect(within(historico).getByText(/livia.teste · teste recusado · recusada pelo módulo/)).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Histórico de Filtro do MQD na biblioteca' }));
     expect(await screen.findByText('Nenhuma mudança pelo portal.')).toBeInTheDocument();
@@ -191,7 +191,7 @@ describe('T32 histórico e antes e depois', () => {
 
   it('mostra o antes e o depois antes de salvar', async () => {
     coletor();
-    await entrar('configuracao', 'Configuração do Coletor');
+    await entrar('engenharia', 'Configuração do Coletor');
     const u = userEvent.setup();
     await u.click(await screen.findByRole('button', { name: 'Editar Cota da coleta' }));
     const formulario = screen.getByRole('form', { name: 'Editar Cota da coleta' });
@@ -209,7 +209,7 @@ describe('T32 histórico e antes e depois', () => {
 describe('T33 transmissoras', () => {
   it('lista, inativa e reativa com motivo', async () => {
     const pedidos = coletor();
-    await entrar('configuracao', 'Instituições e endpoints');
+    await entrar('engenharia', 'Instituições e endpoints');
     const u = userEvent.setup();
     const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
     expect(within(tabela).getByText('5a17c312…b129')).toBeInTheDocument();
@@ -229,7 +229,7 @@ describe('T33 transmissoras', () => {
 
   it('edita o nome e cadastra uma nova', async () => {
     const pedidos = coletor();
-    await entrar('configuracao', 'Instituições e endpoints');
+    await entrar('engenharia', 'Instituições e endpoints');
     const u = userEvent.setup();
     await u.click(await screen.findByRole('button', { name: 'Editar Banco Alfa' }));
     const editar = screen.getByRole('complementary', { name: 'Editar Banco Alfa' });
@@ -254,7 +254,7 @@ describe('T33 transmissoras', () => {
     coletor({
       'POST /v1/configuracao/colecoes/coletor.transmissoras': { status: 409, corpo: { title: 'Já existe uma transmissora com esse organisationId.', status: 409 } },
     });
-    await entrar('configuracao', 'Instituições e endpoints');
+    await entrar('engenharia', 'Instituições e endpoints');
     const u = userEvent.setup();
     await u.click(await screen.findByRole('button', { name: '+ Nova transmissora' }));
     const nova = screen.getByRole('complementary', { name: 'Nova transmissora' });
@@ -265,9 +265,9 @@ describe('T33 transmissoras', () => {
     expect(await within(nova).findByText('Já existe uma transmissora com esse organisationId.')).toBeInTheDocument();
   });
 
-  it('Engenharia vê a lista sem ações', async () => {
+  it('só com ver (Atendimento), vê a lista sem ações', async () => {
     coletor();
-    await entrar('engenharia', 'Instituições e endpoints');
+    await entrar('atendimento', 'Instituições e endpoints');
     expect(await screen.findByRole('table', { name: 'Transmissoras' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Nova transmissora|Inativar/ })).not.toBeInTheDocument();
     const u = userEvent.setup();
@@ -281,7 +281,7 @@ describe('T33 transmissoras', () => {
 
   it('o painel lateral recebe o foco ao abrir e fecha com Esc', async () => {
     coletor();
-    await entrar('engenharia', 'Instituições e endpoints');
+    await entrar('atendimento', 'Instituições e endpoints');
     await screen.findByRole('table', { name: 'Transmissoras' });
     const u = userEvent.setup();
     await u.click(screen.getByRole('button', { name: 'Ver Banco Alfa' }));
@@ -292,7 +292,7 @@ describe('T33 transmissoras', () => {
 
   it('erro ao carregar', async () => {
     coletor({ 'GET /v1/configuracao/itens?modulo=coletor': { status: 503, corpo: { title: 'O Coletor não respondeu.', status: 503 } } });
-    await entrar('configuracao', 'Instituições e endpoints');
+    await entrar('engenharia', 'Instituições e endpoints');
     expect(await screen.findByText('O Coletor não respondeu.')).toBeInTheDocument();
   });
 });

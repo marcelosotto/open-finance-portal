@@ -31,14 +31,14 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
 ## Cenários de uso e testes *(obrigatório)*
 
 ### História 1 — Mudar uma seção (P1)
-Configuração abre a T32, clica em "Editar" na cota, muda o teto, escreve o motivo e salva; a seção volta à leitura com
+Engenharia abre a T32, clica em "Editar" na cota, muda o teto, escreve o motivo e salva; a seção volta à leitura com
 a versão nova e a última mudança.
 
 ### História 2 — Transmissoras (P1)
-Configuração cadastra, renomeia, inativa e reativa transmissoras na T33, sempre com motivo.
+Engenharia cadastra, renomeia, inativa e reativa transmissoras na T33, sempre com motivo.
 
-### História 3 — Engenharia só vê (P1)
-A Engenharia vê as duas telas sem "Editar", "Inativar" e "+ Nova transmissora".
+### História 3 — Só com `ver`, só vê (P1)
+(Revisto: o back-office passou a ter só os perfis Atendimento e Engenharia; o que era da Configuração é da Engenharia.) Quem tem só a ação `ver` vê as duas telas sem "Editar", "Inativar" e "+ Nova transmissora".
 
 ## Requisitos *(obrigatório)*
 - **FR-001**: A T32 DEVE mostrar as seções em leitura e, com a ação `alterar`, o formulário com motivo, "Cancelar" e

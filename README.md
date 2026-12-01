@@ -7,6 +7,10 @@ com o BFF** do back-office (`open-finance-backoffice`), e os componentes são pr
 Decisão: ADR-010 do back-office. Perfis, matriz, frases e regras de tela ficam no back-office; este repositório só
 desenha o que o BFF devolve.
 
+O back-office tem dois perfis: Atendimento e Engenharia. O seletor "Perfil de teste" do local usa `bruna.teste`
+(Atendimento) e `igor.teste` (Engenharia); a Engenharia muda o que antes era do perfil Configuração, que deixou de
+existir. O menu "Configuração" (T50, T51, T53) e a tela "Configuração do Coletor" (T32) continuam.
+
 ## Situação
 Repositório novo. As specs seguem a sequência do back-office (`docs/07-gerenciamento/sequencia-de-specs.md`):
 `001-casca-e-situacao` (casca, T00, busca e coleta) e `002-simulador` (T40 a T42 e a auditoria T53; precisa da spec 004 do BFF).

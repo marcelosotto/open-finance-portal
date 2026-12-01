@@ -8,7 +8,6 @@ test('Engenharia vê a massa e as receptoras sem credenciais', async ({ page }) 
   const menu = page.getByRole('navigation', { name: 'Menu principal' });
   await menu.getByRole('button', { name: 'Massa de dados' }).click();
   await expect(page.getByLabel('Resumo da massa')).toContainText('clientes');
-  await expect(page.getByRole('button', { name: '+ Novo lote' })).toHaveCount(0);
 
   await menu.getByRole('button', { name: 'Receptoras do Simulador' }).click();
   const tabela = page.getByRole('table', { name: 'Receptoras' });

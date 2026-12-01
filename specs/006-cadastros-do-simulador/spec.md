@@ -14,7 +14,7 @@ sobre a spec 008 do BFF. Antes, a T40 só mudava o perfil, a T41 era só leitura
 Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no Spec Kit.
 
 - Q: Como fica a T40? → A: Lista com banco (etiqueta "anomalia"), endereço, perfil, público, quantos produtos e
-  situação; "+ Novo banco", Editar, Inativar ou Reativar; a Engenharia vê com "Ver". O painel tem nome, perfil (com a
+  situação; "+ Novo banco", Editar, Inativar ou Reativar; quem tem só `ver` vê com "Ver" (a Engenharia, que antes só via, agora muda). O painel tem nome, perfil (com a
   descrição), público, os 12 produtos com "marcar todos" e "limpar" e, só em Editar, a seção "Avançado" (QCA,
   capacidade mínima 300, limite operacional).
 - Q: "Inativar" apaga? → A: O Simulador apaga banco sem clientes. A confirmação avisa; o aviso depois diz o que
@@ -29,7 +29,7 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
 ## Requisitos *(obrigatório)*
 - **FR-001**: Toda escrita DEVE mandar o motivo em `X-Motivo`; mudança, com `If-Match` da versão lida.
 - **FR-002**: O "Salvar" só liga com os campos válidos (nome, faixas, capacidade, alcance, efeito, período).
-- **FR-003**: A Engenharia vê as três telas sem os botões de mudar, com o painel em leitura.
+- **FR-003**: Quem tem só a ação `ver` vê as três telas sem os botões de mudar, com o painel em leitura. (Revisto: o back-office passou a ter só os perfis Atendimento e Engenharia; o que era da Configuração é da Engenharia.)
 
 ## Critérios de sucesso
 - **SC-001**: Testes de componente e 100% na lógica pura (`src/logica/cadastros.ts`).

@@ -2,7 +2,7 @@
 
 export type Cor = 'verde' | 'amarelo' | 'vermelho' | 'cinza';
 
-export type CodigoDoPerfil = 'atendimento' | 'configuracao' | 'engenharia';
+export type CodigoDoPerfil = 'atendimento' | 'engenharia';
 
 export interface Problema {
   type: string;
