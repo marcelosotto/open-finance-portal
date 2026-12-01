@@ -148,17 +148,24 @@ describe('T01 e T02 busca e resultado (história 3)', () => {
     expect(within(cartao).getByText('18/11/2026')).toBeInTheDocument();
     expect(within(cartao).getByText('Falhou 3 vezes seguidas')).toBeInTheDocument();
     expect(within(alfa.getByRole('row', { name: /^Conta/ })).getByText('Sem informação')).toBeInTheDocument();
-    // No verde, só a tabela: sem a frase longa nem o "Tudo certo" repetido; o produto só autorizado vai para uma linha.
+    // No verde, só a tabela: sem a frase longa nem o "Tudo certo" repetido; o produto sem coleta fica no fim, em cinza.
     const delta = within(screen.getByRole('article', { name: 'Banco Delta' }));
     expect(within(delta.getByRole('row', { name: /^Conta/ })).getByText('Em dia')).toBeInTheDocument();
     expect(delta.queryByText(/deu tudo certo/)).toBeNull();
-    expect(delta.queryByRole('row', { name: /^Câmbio/ })).toBeNull();
-    expect(delta.getByText('Também autorizados, ainda sem coleta: Câmbio.')).toBeInTheDocument();
+    const linhas = delta.getAllByRole('row').slice(1);
+    expect(linhas.map((l) => within(l).getAllByRole('cell')[0]!.textContent)).toEqual(['Conta', 'Câmbio']);
+    const cambio = linhas[1]!;
+    expect(within(cambio).getAllByText('—')).toHaveLength(2);
+    expect(within(cambio).getByText('Sem coleta')).toHaveClass('sem-coleta');
     expect(delta.getAllByText('Tudo certo')).toHaveLength(1);
+    // Sem nenhum produto coletado, o selo do banco diz isso no lugar de "Tudo certo".
+    const epsilon = within(screen.getByRole('article', { name: 'Banco Épsilon' }));
+    expect(epsilon.queryByText('Tudo certo')).toBeNull();
+    expect(epsilon.getAllByText('Sem coleta')).toHaveLength(2);
     const resumo = within(screen.getByLabelText('Resumo'));
     expect(resumo.getByText('18/11/2026')).toBeInTheDocument();
-    expect(resumo.getByText('3')).toBeInTheDocument();
-    expect(resumo.getByText('trouxe de 2 · levou para 1')).toBeInTheDocument();
+    expect(resumo.getByText('4')).toBeInTheDocument();
+    expect(resumo.getByText('trouxe de 3 · levou para 1')).toBeInTheDocument();
     // Na seção "levou" não há coleta: a tabela só tem produto e situação.
     const gama = within(screen.getByRole('article', { name: 'Banco Gama' }));
     expect(gama.queryByText('Última coleta')).toBeNull();

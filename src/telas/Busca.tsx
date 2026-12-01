@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { pedir } from '../api/bff';
-import type { NovaBusca, Problema, ProdutoDoResultado, ResultadoDoCliente } from '../api/tipos';
+import type { Cor, NovaBusca, Problema, ProdutoDoResultado, ResultadoDoCliente } from '../api/tipos';
 import { Copiar, ProblemaNaTela, Semaforo, Topo } from '../componentes/Basicos';
 import { palavraGeral, semaforo } from '../logica/cores';
 import { dataCompleta, quandoComHora } from '../logica/datas';
@@ -124,9 +124,16 @@ export function Busca({ perfil }: { perfil: PerfilDeTeste }) {
 
 const SECOES = { trouxe: 'Dados que o cliente trouxe de outros bancos', levou: 'Dados que o cliente levou para outros bancos' } as const;
 
-/** O produto verde só autorizado, que o Coletor não busca, sai da tabela e vai para uma linha só (T02). */
-function soAutorizado(p: ProdutoDoResultado): boolean {
+/** O produto verde só autorizado, que o Coletor não busca: fica no fim da tabela, em cinza, e não conta no selo do banco (T02). */
+function semColeta(p: ProdutoDoResultado): boolean {
   return p.cor === 'verde' && !p.coleta && p.motivo?.codigo === 'FR-02';
+}
+
+const ORDEM_DAS_CORES: Cor[] = ['cinza', 'verde', 'amarelo', 'vermelho'];
+
+/** O selo do banco pela pior cor dos produtos avaliados; sem nenhum, nulo. */
+function corDoSelo(produtos: ProdutoDoResultado[]): Cor | null {
+  return produtos.reduce<Cor | null>((pior, p) => (pior === null || ORDEM_DAS_CORES.indexOf(p.cor) > ORDEM_DAS_CORES.indexOf(pior) ? p.cor : pior), null);
 }
 
 /** A menor data "Dados até" entre os produtos coletados: até ali, todos os dados chegaram. */
@@ -167,8 +174,14 @@ function Resumo({ resultado }: { resultado: ResultadoDoCliente }) {
   );
 }
 
-/** A situação curta: no verde, só a palavra; fora dele, o ícone e a cor (o semáforo nunca depende só da cor). */
-function Situacao({ produto }: { produto: ProdutoDoResultado }) {
+/**
+ * A situação curta: no verde, só a palavra; sem coleta, a palavra em cinza; fora disso, o ícone e a cor (o semáforo nunca
+ * depende só da cor).
+ */
+function Situacao({ produto, coletavel }: { produto: ProdutoDoResultado; coletavel: boolean }) {
+  if (coletavel && semColeta(produto)) {
+    return <span className="sem-coleta">{produto.situacao ?? 'Sem coleta'}</span>;
+  }
   const palavra = produto.situacao ?? semaforo(produto.cor).palavra;
   return produto.cor === 'verde' ? <span className="em-dia">{palavra}</span> : <Semaforo cor={produto.cor} palavra={palavra} />;
 }
@@ -193,7 +206,7 @@ function TabelaDoBanco({ produtos, comColeta }: { produtos: ProdutoDoResultado[]
               {comColeta && <td>{p.coleta ? quandoComHora(p.coleta.ultimaColetaEm) : '—'}</td>}
               {comColeta && <td>{p.coleta?.dadosAte ? dataCompleta(p.coleta.dadosAte) : '—'}</td>}
               <td>
-                <Situacao produto={p} />
+                <Situacao produto={p} coletavel={comColeta} />
               </td>
             </tr>,
           ];
@@ -241,20 +254,16 @@ export function Resultado({ resultado, novaBusca }: { resultado: ResultadoDoClie
               <h2>{SECOES[s.direcao]}</h2>
               {s.bancos.map((b) => {
                 const trouxe = s.direcao === 'trouxe';
-                const autorizados = trouxe ? b.produtos.filter(soAutorizado) : [];
-                const naTabela = b.produtos.filter((p) => !autorizados.includes(p));
+                // Os coletados primeiro, depois os sem coleta; o selo avalia só os coletados.
+                const sem = trouxe ? b.produtos.filter(semColeta) : [];
+                const avaliados = b.produtos.filter((p) => !sem.includes(p));
+                const selo = trouxe ? corDoSelo(avaliados) : b.cor;
                 return (
-                  <article key={b.banco} className={`banco borda-${b.cor}`} aria-label={b.banco}>
+                  <article key={b.banco} className={`banco borda-${selo ?? 'cinza'}`} aria-label={b.banco}>
                     <h3>
-                      {b.banco} <Semaforo cor={b.cor} />
+                      {b.banco} {selo ? <Semaforo cor={selo} /> : <Semaforo cor="cinza" palavra="Sem coleta" />}
                     </h3>
-                    {naTabela.length > 0 && <TabelaDoBanco produtos={naTabela} comColeta={trouxe} />}
-                    {autorizados.length > 0 && (
-                      <p className="nota">
-                        {naTabela.length > 0 ? 'Também autorizados, ainda sem coleta: ' : 'Autorizados, ainda sem coleta: '}
-                        {autorizados.map((p) => p.produto).join(', ')}.
-                      </p>
-                    )}
+                    <TabelaDoBanco produtos={[...avaliados, ...sem]} comColeta={trouxe} />
                   </article>
                 );
               })}

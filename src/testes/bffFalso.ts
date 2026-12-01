@@ -120,7 +120,7 @@ export const RESULTADO = {
           banco: 'Banco Delta',
           cor: 'verde',
           produtos: [
-            { produto: 'Câmbio', cor: 'verde', motivo: { codigo: 'FR-02', texto: 'O cliente autorizou o compartilhamento dos dados de Câmbio do Banco Delta.', quando: '2026-11-19T12:00:00.000Z', cor: 'verde', banco: 'Banco Delta', produto: 'Câmbio' }, situacao: 'Autorizado', coleta: null },
+            { produto: 'Câmbio', cor: 'verde', motivo: { codigo: 'FR-02', texto: 'O cliente autorizou o compartilhamento dos dados de Câmbio do Banco Delta.', quando: '2026-11-19T12:00:00.000Z', cor: 'verde', banco: 'Banco Delta', produto: 'Câmbio' }, situacao: 'Sem coleta', coleta: null },
             {
               produto: 'Conta',
               cor: 'verde',
@@ -128,6 +128,13 @@ export const RESULTADO = {
               situacao: 'Em dia',
               coleta: { ultimaColetaEm: '2026-11-20T10:00:00.000Z', dadosAte: '2026-11-20', deuCerto: true, falhasSeguidas: 0, proximaTentativa: null },
             },
+          ],
+        },
+        {
+          banco: 'Banco Épsilon',
+          cor: 'verde',
+          produtos: [
+            { produto: 'Investimentos', cor: 'verde', motivo: { codigo: 'FR-02', texto: 'O cliente autorizou o compartilhamento dos dados de Investimentos do Banco Épsilon.', quando: '2026-11-19T12:00:00.000Z', cor: 'verde', banco: 'Banco Épsilon', produto: 'Investimentos' }, situacao: 'Sem coleta', coleta: null },
           ],
         },
       ],

@@ -175,4 +175,4 @@ button.alternar[aria-pressed='true'] { border-color: var(--primaria); color: var
 .tabela-do-banco tr.frase-do-problema td { padding-top: 0; color: var(--texto); }
 .tabela-do-banco tbody tr:last-child td { border-bottom: 0; }
 .em-dia { color: var(--verde); }
-.banco .nota { margin: 8px 0 0; }
+.sem-coleta { color: var(--cinza); }
