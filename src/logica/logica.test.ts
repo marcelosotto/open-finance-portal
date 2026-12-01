@@ -10,7 +10,7 @@ import {
   valido,
 } from './criterios';
 import { atraso, diaEHora, horaComSegundos, percentual } from './datas';
-import { SITUACAO, TELAS_PRONTAS, menuNavegavel, nomeDaTela, telaInicial } from './menus';
+import { SITUACAO, TELAS_PRONTAS, enderecoDaTela, lerEndereco, menuNavegavel, nomeDaTela, telaInicial } from './menus';
 import { PERFIS, guardarPerfil, perfilGuardado } from './perfis';
 import type { Menu } from '../api/tipos';
 
@@ -21,11 +21,16 @@ describe('perfis de teste (RN05, ADR-010)', () => {
     expect(perfilGuardado(undefined).codigo).toBe('atendimento');
   });
 
+  it('só há Atendimento e Engenharia; o antigo "configuracao" guardado cai no padrão', () => {
+    expect(PERFIS.map((p) => p.codigo)).toEqual(['atendimento', 'engenharia']);
+    expect(perfilGuardado({ getItem: () => 'configuracao' }).codigo).toBe('atendimento');
+  });
+
   it('guarda só o código do perfil', () => {
     const guardado: string[] = [];
-    guardarPerfil({ setItem: (_, v) => guardado.push(v) }, PERFIS[2]!);
-    guardarPerfil(undefined, PERFIS[2]!);
-    expect(guardado).toEqual(['configuracao']);
+    guardarPerfil({ setItem: (_, v) => guardado.push(v) }, PERFIS[1]!);
+    guardarPerfil(undefined, PERFIS[1]!);
+    expect(guardado).toEqual(['engenharia']);
   });
 });
 
@@ -137,6 +142,15 @@ describe('menu do BFF (RN04)', () => {
     expect(telaInicial('#T30', menus)).toBe('T30');
     expect(telaInicial('#T07', menus)).toBe('T00');
     expect(telaInicial('', menus)).toBe('T00');
+    expect(telaInicial('#T30?transmissora=abc', menus)).toBe('T30');
+  });
+
+  it('endereço com o filtro de entrada', () => {
+    expect(enderecoDaTela('T34')).toBe('T34');
+    expect(enderecoDaTela('T34', { transmissora: 'a b' })).toBe('T34?transmissora=a+b');
+    expect(lerEndereco('#T34?transmissora=a+b')).toEqual({ codigo: 'T34', parametros: { transmissora: 'a b' } });
+    expect(lerEndereco('#T30')).toEqual({ codigo: 'T30', parametros: {} });
+    expect(TELAS_PRONTAS.has('T34')).toBe(true);
   });
 
   it('nome da tela', () => {

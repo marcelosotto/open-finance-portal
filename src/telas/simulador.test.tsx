@@ -30,7 +30,7 @@ const APLICADA = 'Mudança aplicada. A coleta reage nos próximos minutos.';
 
 function simulador(extra: Record<string, unknown> = {}) {
   return bffFalso({
-    'GET /v1/eu': (p: PedidoFeito) => ({ corpo: p.cabecalhos['X-Perfil-Teste'] === 'engenharia' ? eu('engenharia', ['ver']) : eu('configuracao', ['ver', 'alterar']) }),
+    'GET /v1/eu': (p: PedidoFeito) => ({ corpo: p.cabecalhos['X-Perfil-Teste'] === 'atendimento' ? eu('atendimento', ['ver']) : eu('engenharia', ['ver', 'alterar']) }),
     'GET /v1/situacao': { corpo: SITUACAO },
     'GET /v1/simulador/bancos': { corpo: { itens: [BANCO, { ...BANCO, endereco: 'banco-gama', nome: 'Banco Gama', situacao: 'inativa', anomaliasLigadas: ['revogado-com-403'], publico: null, produtos: null }] } },
     'GET /v1/simulador/perfis': {
@@ -61,13 +61,13 @@ function simulador(extra: Record<string, unknown> = {}) {
     'DELETE /v1/configuracao/itens/simulador.cenarios-regras.r-1': OK,
     'POST /v1/configuracao/colecoes/simulador.cenarios-regras': { status: 201, corpo: OK.corpo },
     'GET /v1/configuracao/auditoria?limite=100': {
-      corpo: { itens: [{ id: 'a1', em: '2026-11-27T13:00:00.000Z', usuario: 'caio.teste', chave: 'simulador.instituicoes.banco-lento', antes: { perfil: 'lento' }, depois: { perfil: 'instavel' }, motivo: 'teste de instabilidade', resultado: 'aplicada' }] },
+      corpo: { itens: [{ id: 'a1', em: '2026-11-27T13:00:00.000Z', usuario: 'igor.teste', chave: 'simulador.instituicoes.banco-lento', antes: { perfil: 'lento' }, depois: { perfil: 'instavel' }, motivo: 'teste de instabilidade', resultado: 'aplicada' }] },
     },
     ...extra,
   });
 }
 
-async function entrar(perfil: 'configuracao' | 'engenharia', tela: string) {
+async function entrar(perfil: 'atendimento' | 'engenharia', tela: string) {
   window.localStorage.setItem('portal.perfil', perfil);
   render(<App />);
   const u = userEvent.setup();
@@ -80,7 +80,7 @@ const ultimo = (pedidos: PedidoFeito[], metodo: string) => pedidos.filter((p) =>
 describe('T40 bancos simulados', () => {
   it('cria um banco só com o nome, com motivo', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Bancos simulados');
+    const u = await entrar('engenharia', 'Bancos simulados');
     await u.click(await screen.findByRole('button', { name: '+ Novo banco' }));
     const painel = screen.getByRole('complementary', { name: 'Novo banco' });
     const salvar = within(painel).getByRole('button', { name: 'Salvar' });
@@ -98,7 +98,7 @@ describe('T40 bancos simulados', () => {
 
   it('edita público, produtos e a seção avançado, com If-Match', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Bancos simulados');
+    const u = await entrar('engenharia', 'Bancos simulados');
     await u.click(await screen.findByRole('button', { name: 'Editar Banco Lento' }));
     const painel = await screen.findByRole('complementary', { name: 'Editar Banco Lento' });
     expect(within(painel).getByText('banco-lento')).toBeInTheDocument();
@@ -124,7 +124,7 @@ describe('T40 bancos simulados', () => {
 
   it('inativa com o aviso de que banco sem clientes é apagado', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Bancos simulados');
+    const u = await entrar('engenharia', 'Bancos simulados');
     await u.click(await screen.findByRole('button', { name: 'Inativar Banco Lento' }));
     const painel = screen.getByRole('complementary', { name: 'Inativar Banco Lento' });
     expect(within(painel).getByText(/Banco sem clientes é apagado/)).toBeInTheDocument();
@@ -136,7 +136,7 @@ describe('T40 bancos simulados', () => {
 
   it('inativa um banco com clientes', async () => {
     simulador({ 'DELETE /v1/configuracao/itens/simulador.instituicoes.banco-lento': { corpo: { resultado: { resultado: 'inativada' } } } });
-    const u = await entrar('configuracao', 'Bancos simulados');
+    const u = await entrar('engenharia', 'Bancos simulados');
     await u.click(await screen.findByRole('button', { name: 'Inativar Banco Lento' }));
     await u.type(screen.getByLabelText('Motivo da mudança'), 'pausa no banco lento');
     await u.click(screen.getByRole('button', { name: 'Inativar' }));
@@ -145,7 +145,7 @@ describe('T40 bancos simulados', () => {
 
   it('reativa e mostra a etiqueta de anomalia', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Bancos simulados');
+    const u = await entrar('engenharia', 'Bancos simulados');
     const tabela = await screen.findByRole('table', { name: 'Bancos simulados' });
     expect(within(tabela).getByText('anomalia')).toBeInTheDocument();
     await u.click(screen.getByRole('button', { name: 'Reativar Banco Gama' }));
@@ -162,7 +162,7 @@ describe('T40 bancos simulados', () => {
       'POST /v1/configuracao/colecoes/simulador.instituicoes': { status: 409, corpo: { type: 'urn:backoffice:conflito', title: 'O Simulador não deixou: o item já existe ou está em uso.', status: 409, detail: 'nome já usado' } },
       'GET /v1/configuracao/itens/simulador.instituicoes.banco-lento': { status: 503, corpo: { type: 'urn:backoffice:modulo-indisponivel', title: 'Simulador fora do ar agora.', status: 503 } },
     });
-    const u = await entrar('configuracao', 'Bancos simulados');
+    const u = await entrar('engenharia', 'Bancos simulados');
     await u.click(await screen.findByRole('button', { name: '+ Novo banco' }));
     await u.type(screen.getByLabelText(/^Nome/), 'Banco Lento');
     await u.type(screen.getByLabelText('Motivo da mudança'), 'banco repetido de teste');
@@ -174,9 +174,9 @@ describe('T40 bancos simulados', () => {
     expect(await screen.findByText('Simulador fora do ar agora.')).toBeInTheDocument();
   });
 
-  it('Engenharia vê com o painel em leitura, sem criar', async () => {
+  it('só com ver (Atendimento), vê com o painel em leitura, sem criar', async () => {
     simulador();
-    const u = await entrar('engenharia', 'Bancos simulados');
+    const u = await entrar('atendimento', 'Bancos simulados');
     await u.click(await screen.findByRole('button', { name: 'Ver Banco Lento' }));
     const painel = await screen.findByRole('complementary', { name: 'Ver Banco Lento' });
     expect(within(painel).getByLabelText(/^Nome/)).toBeDisabled();
@@ -190,7 +190,7 @@ describe('T40 bancos simulados', () => {
 describe('T41 perfis', () => {
   it('mostra os perfis de comportamento com os bancos e copia um perfil pronto', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Perfis');
+    const u = await entrar('engenharia', 'Perfis');
     const comportamento = await screen.findByRole('table', { name: 'Perfis de comportamento' });
     expect(within(comportamento).getByText('Banco Lento, Banco Gama')).toBeInTheDocument();
     expect(within(comportamento).getByText(/erro 0,5%/)).toBeInTheDocument();
@@ -208,7 +208,7 @@ describe('T41 perfis', () => {
 
   it('novo perfil confere o nome; edita e apaga o criado', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Perfis');
+    const u = await entrar('engenharia', 'Perfis');
     await u.click(await screen.findByRole('button', { name: '+ Novo perfil de dados' }));
     let painel = screen.getByRole('complementary', { name: 'Novo perfil de dados' });
     await u.type(within(painel).getByLabelText(/^Nome/), 'Perfil Ruim');
@@ -236,9 +236,9 @@ describe('T41 perfis', () => {
     expect(ultimo(pedidos, 'DELETE').url).toBe('/v1/configuracao/itens/simulador.massa-perfis.meu-perfil');
   });
 
-  it('Engenharia só vê', async () => {
+  it('só com ver (Atendimento), só vê', async () => {
     simulador();
-    const u = await entrar('engenharia', 'Perfis');
+    const u = await entrar('atendimento', 'Perfis');
     await u.click(await screen.findByRole('button', { name: 'Ver meu-perfil' }));
     expect(screen.getByRole('complementary', { name: 'Ver meu-perfil' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Copiar meu-perfil' })).toBeNull();
@@ -247,7 +247,7 @@ describe('T41 perfis', () => {
 
   it('erro ao abrir o perfil para editar', async () => {
     simulador({ 'GET /v1/configuracao/itens/simulador.massa-perfis.meu-perfil': { status: 404, corpo: { type: 'urn:backoffice:nao-encontrado', title: 'Não achamos este item.', status: 404 } } });
-    const u = await entrar('configuracao', 'Perfis');
+    const u = await entrar('engenharia', 'Perfis');
     await u.click(await screen.findByRole('button', { name: 'Editar meu-perfil' }));
     expect(await screen.findByText('Não achamos este item.')).toBeInTheDocument();
   });
@@ -256,7 +256,7 @@ describe('T41 perfis', () => {
 describe('T42 cenários e anomalias', () => {
   it('cria uma regra com alcance, efeito e período', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Cenários e anomalias');
+    const u = await entrar('engenharia', 'Cenários e anomalias');
     const tabela = await screen.findByRole('table', { name: 'Regras de cenário' });
     expect(within(tabela).getByText('Atraso de 3000 ms em 50%')).toBeInTheDocument();
     expect(within(tabela).getByText('até desligar')).toBeInTheDocument();
@@ -295,7 +295,7 @@ describe('T42 cenários e anomalias', () => {
 
   it('os campos do efeito mudam conforme o tipo', async () => {
     simulador();
-    const u = await entrar('configuracao', 'Cenários e anomalias');
+    const u = await entrar('engenharia', 'Cenários e anomalias');
     await u.click(await screen.findByRole('button', { name: '+ Nova regra' }));
     const painel = screen.getByRole('complementary', { name: 'Nova regra' });
     const tipo = within(painel).getByLabelText('Tipo de efeito');
@@ -315,7 +315,7 @@ describe('T42 cenários e anomalias', () => {
 
   it('desliga pelo interruptor, edita e apaga a regra', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Cenários e anomalias');
+    const u = await entrar('engenharia', 'Cenários e anomalias');
     await u.click(await screen.findByRole('switch', { name: 'Ligada lento-nas-contas' }));
     await u.type(screen.getByLabelText('Motivo da mudança'), 'pausa na regra de teste');
     await u.click(screen.getByRole('button', { name: 'Confirmar' }));
@@ -343,7 +343,7 @@ describe('T42 cenários e anomalias', () => {
 
   it('liga uma anomalia no quadro, com motivo', async () => {
     const pedidos = simulador();
-    const u = await entrar('configuracao', 'Cenários e anomalias');
+    const u = await entrar('engenharia', 'Cenários e anomalias');
     await u.click(await screen.findByRole('switch', { name: 'Revogado com 403 em Banco Lento' }));
     expect(screen.getByRole('complementary', { name: 'Ligar Revogado com 403 em Banco Lento' })).toBeInTheDocument();
     await u.type(screen.getByLabelText('Motivo da mudança'), 'testar consentimento revogado');
@@ -364,7 +364,7 @@ describe('T42 cenários e anomalias', () => {
         corpo: { type: 'urn:backoffice:versao-mudou', title: 'Alguém mudou este item antes de você. Recarregue para ver o valor atual.', status: 412 },
       },
     });
-    const u = await entrar('configuracao', 'Cenários e anomalias');
+    const u = await entrar('engenharia', 'Cenários e anomalias');
     expect(await screen.findByText('Nenhuma regra de cenário.')).toBeInTheDocument();
     await u.click(screen.getByRole('switch', { name: 'Revogado com 403 em Banco Lento' }));
     expect(screen.getByRole('complementary', { name: 'Desligar Revogado com 403 em Banco Lento' })).toBeInTheDocument();
@@ -373,9 +373,9 @@ describe('T42 cenários e anomalias', () => {
     expect(await screen.findByText('Alguém mudou este item antes de você. Recarregue para ver o valor atual.')).toBeInTheDocument();
   });
 
-  it('Engenharia vê a regra em leitura, sem interruptor ativo', async () => {
+  it('só com ver (Atendimento), vê a regra em leitura, sem interruptor ativo', async () => {
     simulador();
-    const u = await entrar('engenharia', 'Cenários e anomalias');
+    const u = await entrar('atendimento', 'Cenários e anomalias');
     expect(await screen.findByRole('switch', { name: 'Ligada lento-nas-contas' })).toBeDisabled();
     await u.click(screen.getByRole('button', { name: 'Ver lento-nas-contas' }));
     const painel = screen.getByRole('complementary', { name: 'Ver lento-nas-contas' });
@@ -385,7 +385,7 @@ describe('T42 cenários e anomalias', () => {
 
   it('erro ao abrir a regra para editar', async () => {
     simulador({ 'GET /v1/configuracao/itens/simulador.cenarios-regras.r-1': { status: 404, corpo: { type: 'urn:backoffice:nao-encontrado', title: 'Não achamos este item.', status: 404 } } });
-    const u = await entrar('configuracao', 'Cenários e anomalias');
+    const u = await entrar('engenharia', 'Cenários e anomalias');
     await u.click(await screen.findByRole('button', { name: 'Editar lento-nas-contas' }));
     expect(await screen.findByText('Não achamos este item.')).toBeInTheDocument();
   });
@@ -394,7 +394,7 @@ describe('T42 cenários e anomalias', () => {
 describe('T53', () => {
   it('auditoria', async () => {
     simulador();
-    await entrar('configuracao', 'Auditoria');
+    await entrar('engenharia', 'Auditoria');
     const tabela = await screen.findByRole('table', { name: 'Auditoria' });
     expect(within(tabela).getByText('teste de instabilidade')).toBeInTheDocument();
     expect(within(tabela).getByText('Aplicada')).toBeInTheDocument();
@@ -405,7 +405,7 @@ describe('T53', () => {
       'GET /v1/configuracao/auditoria?limite=100': { corpo: { itens: [] } },
       'GET /v1/simulador/bancos': { status: 404, corpo: { type: 'urn:backoffice:simulador-ausente', title: 'O Simulador não existe neste ambiente.', status: 404 } },
     });
-    const u = await entrar('configuracao', 'Auditoria');
+    const u = await entrar('engenharia', 'Auditoria');
     expect(await screen.findByText('Nenhuma mudança registrada.')).toBeInTheDocument();
     await u.click(screen.getByText('Bancos simulados'));
     expect(await screen.findByText('O Simulador não existe neste ambiente.')).toBeInTheDocument();

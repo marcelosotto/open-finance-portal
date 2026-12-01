@@ -24,8 +24,8 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
 - Q: Quais telas do menu o portal abre nesta spec? → A: T00, T01 (com a T02 depois da busca), T30, T31, T32 e T33.
   As demais telas que o BFF liberar aparecem no menu e abrem "Esta tela ainda não está disponível." As telas que só
   se abrem a partir de outra (T02, T03, T06 a T09) não entram no menu.
-- Q: Que usuários de teste o seletor usa? → A: Os da execução local do back-office: Atendimento `bruna.teste`,
-  Engenharia `igor.teste`, Configuração `caio.teste`.
+- Q: Que usuários de teste o seletor usa? → A: Os da execução local do back-office: (Revisto: o back-office passou a ter só os perfis Atendimento e Engenharia; o que era da Configuração é da Engenharia.) Atendimento `bruna.teste`
+  e Engenharia `igor.teste`. Um código guardado no navegador que não existe mais cai no Atendimento.
 - Q: Como o portal chega ao BFF no local? → A: Pelo mesmo endereço do portal: o servidor do portal repassa `/v1` ao
   BFF (no compose, `http://bff:8090`). O navegador nunca fala com outro endereço.
 
@@ -35,8 +35,8 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
 Quem abre o portal escolhe o perfil no topo; o menu escuro à esquerda mostra só o que `GET /v1/eu` liberou, abre e
 fecha, e a "Situação da plataforma" fica acima de tudo.
 
-**Cenários**: Atendimento vê só "Situação da plataforma" e "Atendimento"; Configuração não vê "Atendimento";
-Engenharia vê os seis menus; trocar o perfil troca o menu; o menu fecha e abre.
+**Cenários**: Atendimento vê só "Situação da plataforma" e "Atendimento"; Engenharia vê os seis menus (inclusive
+"Configuração"); trocar o perfil troca o menu; o menu fecha e abre.
 
 ### História 2 — Ver a situação da plataforma (P1)
 A T00 mostra a cor geral, os blocos, os bancos, o que dizer, "Copiar resumo para a engenharia" e, só para a
@@ -81,7 +81,7 @@ quarentena." sem itens; a T32 mostra "Esta tela ainda não está disponível."
 
 ## Critérios de sucesso
 - **SC-001**: Os testes de componente passam, com 100% de linhas e ramos na lógica pura (`src/logica`).
-- **SC-002**: Os testes de ponta a ponta passam contra o BFF no compose, nos três perfis.
+- **SC-002**: Os testes de ponta a ponta passam contra o BFF no compose, nos dois perfis.
 - **SC-003**: Nenhum documento em URL, armazenamento do navegador ou log do portal.
 
 ## Premissas

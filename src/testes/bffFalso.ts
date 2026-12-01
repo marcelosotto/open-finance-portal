@@ -65,8 +65,9 @@ export const EU_ENGENHARIA = {
       telas: [
         { codigo: 'T30', nome: 'Saúde', acoes: ['ver'] },
         { codigo: 'T31', nome: 'Fluxos com atenção', acoes: ['ver', 'fazer'] },
-        { codigo: 'T32', nome: 'Configuração do Coletor', acoes: ['ver'] },
-        { codigo: 'T33', nome: 'Instituições e endpoints', acoes: ['ver'] },
+        { codigo: 'T34', nome: 'Agenda da coleta', acoes: ['ver'] },
+        { codigo: 'T32', nome: 'Configuração do Coletor', acoes: ['ver', 'alterar'] },
+        { codigo: 'T33', nome: 'Instituições e endpoints', acoes: ['ver', 'alterar'] },
       ],
     },
   ],

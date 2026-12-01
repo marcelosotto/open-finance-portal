@@ -2,7 +2,7 @@
 
 export type Cor = 'verde' | 'amarelo' | 'vermelho' | 'cinza';
 
-export type CodigoDoPerfil = 'atendimento' | 'configuracao' | 'engenharia';
+export type CodigoDoPerfil = 'atendimento' | 'engenharia';
 
 export interface Problema {
   type: string;
@@ -80,6 +80,8 @@ export interface ResultadoDoCliente {
 
 export interface TransmissoraNaSaude {
   nome: string;
+  /** O id do Diretório, para juntar com o resumo dos fluxos (contrato da Agenda da coleta). */
+  organisationId?: string;
   cor?: Cor;
   vencidos?: number;
   atrasoMinutos?: number;
@@ -108,6 +110,21 @@ export interface SaudeDoColetor {
   baseDeTransacoes?: { gravadosUltimaHora?: number; falhasUltimaHora?: number };
   instancias?: { ativas?: number; paradas?: number };
   alertasAbertos?: { nivel: string; tipo: string; abertoEm: string; banco: string | null; detalhe: string }[];
+  releitura?: ReleituraDaLista | null;
+}
+
+/** A última releitura da lista de consentimentos (RN81a do Coletor); o motivo da falha só vem para a Engenharia. */
+export interface ReleituraDaLista {
+  ultima: {
+    tipo: 'mudancas' | 'inteira';
+    inicio: string;
+    fim: string | null;
+    resultado: 'ok' | 'falha';
+    lidos: number;
+    gravados: number;
+    falha?: string | null;
+  } | null;
+  ultimaComSucessoEm: string | null;
 }
 
 export interface Fluxo {
@@ -121,6 +138,40 @@ export interface Fluxo {
   ultimoDesfecho: string;
   ultimoCodigoDeErro: string | null;
   ultimaColetaEm: string | null;
+  /** Campos da Agenda da coleta (T34); a T31 não depende deles. */
+  organisationId?: string;
+  fluxo?: string;
+  motivo?: string | null;
+  periodicidade?: string | null;
+  dataCoberta?: string | null;
+  proximoVencimento?: string | null;
+  atrasoMinutos?: number | null;
+}
+
+/** Contagem dos fluxos por estado, no resumo (GET /v1/coletor/fluxos/resumo). */
+export interface ContagemDosFluxos {
+  total: number;
+  ativos: number;
+  desligados: number;
+  emQuarentena: number;
+  bloqueados: number;
+  vencidos: number;
+}
+
+export interface TransmissoraNoResumo extends ContagemDosFluxos {
+  organisationId: string;
+  nome: string;
+  ativa?: boolean;
+  vencidoMaisAntigoEm?: string | null;
+  atrasoMinutos?: number | null;
+  ultimaColetaEm?: string | null;
+  familias?: (ContagemDosFluxos & { familia: string })[];
+}
+
+export interface ResumoDosFluxos {
+  atualizadoEm?: string;
+  totais: ContagemDosFluxos;
+  itens: TransmissoraNoResumo[];
 }
 
 export interface NovaBusca {

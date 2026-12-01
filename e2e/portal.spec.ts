@@ -2,7 +2,7 @@ import { expect, test, type Page } from '@playwright/test';
 
 // Contra o compose do back-office. Os testes @dubles dependem dos arquivos de resposta dos dublês (perfil "dubles").
 
-async function entrarComo(page: Page, perfil: 'atendimento' | 'engenharia' | 'configuracao') {
+async function entrarComo(page: Page, perfil: 'atendimento' | 'engenharia') {
   await page.goto('/');
   await page.getByLabel('Perfil de teste').selectOption(perfil);
   await expect(page.getByRole('heading', { name: 'Situação da plataforma' })).toBeVisible();
@@ -40,7 +40,9 @@ test('Atendimento busca o cliente por CPF e vê o caso em frases', async ({ page
 test('Engenharia abre a saúde do Coletor e os fluxos @dubles', async ({ page }) => {
   await entrarComo(page, 'engenharia');
   await page.getByRole('button', { name: 'Ver detalhe técnico' }).click();
-  const tabela = page.getByRole('table', { name: 'Transmissoras' });
+  await expect(page.getByRole('table', { name: 'Transmissoras' })).toContainText('Banco Lento');
+  await page.getByText('Detalhes técnicos').click();
+  const tabela = page.getByRole('table', { name: 'Detalhes por transmissora' });
   await expect(tabela).toContainText('Banco Lento');
   await expect(tabela).toContainText('2 h');
   await menu(page).getByRole('button', { name: 'Fluxos com atenção' }).click();
@@ -50,9 +52,10 @@ test('Engenharia abre a saúde do Coletor e os fluxos @dubles', async ({ page })
   await expect(page.getByRole('tab', { name: 'Bloqueados' })).toHaveAttribute('aria-selected', 'true');
 });
 
-test('Configuração não vê o Atendimento e o perfil fica depois de recarregar', async ({ page }) => {
-  await entrarComo(page, 'configuracao');
-  await expect(menu(page).getByRole('button', { name: 'Busca do cliente' })).toHaveCount(0);
+test('só há Atendimento e Engenharia no seletor e o perfil fica depois de recarregar', async ({ page }) => {
+  await entrarComo(page, 'engenharia');
+  await expect(page.getByLabel('Perfil de teste').locator('option')).toHaveText(['Atendimento', 'Engenharia']);
+  await expect(menu(page).getByRole('button', { name: 'Configuração do Coletor' })).toBeVisible();
   await page.reload();
-  await expect(page.getByLabel('Perfil de teste')).toHaveValue('configuracao');
+  await expect(page.getByLabel('Perfil de teste')).toHaveValue('engenharia');
 });

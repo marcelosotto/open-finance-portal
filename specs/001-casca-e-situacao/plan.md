@@ -20,7 +20,7 @@
 | V | Documento só no corpo, campo limpo, sem autocompletar, nada no `localStorage` além do perfil | Ok |
 | VI | Estado por tela; erro de uma tela não derruba a casca | Ok |
 | VII | Componentes próprios, CSS próprio com a paleta do protótipo do back-office | Ok |
-| IX | Testes de componente por tela e ponta a ponta nos três perfis | Ok |
+| IX | Testes de componente por tela e ponta a ponta nos dois perfis | Ok |
 | XI | Sem roteador nem biblioteca de componentes | Ok |
 
 ## Estrutura

@@ -10,7 +10,6 @@ export interface PerfilDeTeste {
 export const PERFIS: readonly PerfilDeTeste[] = [
   { codigo: 'atendimento', nome: 'Atendimento', usuario: 'bruna.teste' },
   { codigo: 'engenharia', nome: 'Engenharia', usuario: 'igor.teste' },
-  { codigo: 'configuracao', nome: 'Configuração', usuario: 'caio.teste' },
 ];
 
 const CHAVE = 'portal.perfil';

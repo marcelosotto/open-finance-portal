@@ -3,10 +3,10 @@ import { pedir } from './api/bff';
 import type { Eu, Problema } from './api/tipos';
 import { Casca } from './componentes/Casca';
 import { Carregando, ProblemaNaTela } from './componentes/Basicos';
-import { TELAS_PRONTAS, acoesDaTela, nomeDaTela, telaInicial } from './logica/menus';
+import { TELAS_PRONTAS, acoesDaTela, enderecoDaTela, lerEndereco, nomeDaTela, telaInicial } from './logica/menus';
 import { guardarPerfil, perfilGuardado, type PerfilDeTeste } from './logica/perfis';
 import { Busca } from './telas/Busca';
-import { Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
+import { AgendaDaColeta, Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
 import { ConfiguracaoDoColetor, TransmissorasDoColetor } from './telas/ConfiguracaoDoColetor';
 import { Auditoria } from './telas/Simulador';
 import { BancosSimulados, CenariosDoSimulador, PerfisDoSimulador } from './telas/SimuladorCadastros';
@@ -15,12 +15,13 @@ import { Situacao } from './telas/Situacao';
 
 const armazenamento = typeof window === 'undefined' ? undefined : window.localStorage;
 
-/** O portal: perfil de teste, menu de GET /v1/eu e a tela aberta, guardada no endereço (#T30). */
+/** O portal: perfil de teste, menu de GET /v1/eu e a tela aberta, guardada no endereço (#T30 ou #T34?transmissora=…). */
 export function App() {
   const [perfil, setPerfil] = useState<PerfilDeTeste>(() => perfilGuardado(armazenamento));
   const [eu, setEu] = useState<Eu | null>(null);
   const [problema, setProblema] = useState<Problema | null>(null);
   const [tela, setTela] = useState('T00');
+  const [parametros, setParametros] = useState<Record<string, string>>({});
 
   const carregarEu = useCallback(async () => {
     setEu(null);
@@ -28,7 +29,10 @@ export function App() {
     const resposta = await pedir<Eu>(perfil, '/v1/eu');
     if (resposta.ok) {
       setEu(resposta.dados);
-      setTela(telaInicial(window.location.hash, resposta.dados.menus));
+      const inicial = telaInicial(window.location.hash, resposta.dados.menus);
+      const endereco = lerEndereco(window.location.hash);
+      setTela(inicial);
+      setParametros(inicial === endereco.codigo ? endereco.parametros : {});
     } else {
       setProblema(resposta.problema);
     }
@@ -38,9 +42,10 @@ export function App() {
     void carregarEu();
   }, [carregarEu]);
 
-  const abrir = (codigo: string) => {
-    window.location.hash = codigo;
+  const abrir = (codigo: string, novos: Record<string, string> = {}) => {
+    window.location.hash = enderecoDaTela(codigo, novos);
     setTela(codigo);
+    setParametros(novos);
   };
 
   const trocarPerfil = (novo: PerfilDeTeste) => {
@@ -55,7 +60,7 @@ export function App() {
     conteudo = <Carregando />;
   } else {
     conteudo = (
-      <Tela codigo={tela} perfil={perfil} eu={eu} abrir={abrir} />
+      <Tela codigo={tela} parametros={parametros} perfil={perfil} eu={eu} abrir={abrir} />
     );
   }
 
@@ -66,7 +71,7 @@ export function App() {
   );
 }
 
-function Tela({ codigo, perfil, eu, abrir }: { codigo: string; perfil: PerfilDeTeste; eu: Eu; abrir: (codigo: string) => void }) {
+function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; parametros: Record<string, string>; perfil: PerfilDeTeste; eu: Eu; abrir: (codigo: string, parametros?: Record<string, string>) => void }) {
   const nome = nomeDaTela(codigo, eu.menus);
   if (!TELAS_PRONTAS.has(codigo)) {
     return <NaoDisponivel titulo={nome} />;
@@ -78,9 +83,16 @@ function Tela({ codigo, perfil, eu, abrir }: { codigo: string; perfil: PerfilDeT
     case 'T01':
       return <Busca perfil={perfil} />;
     case 'T30':
-      return <SaudeDoColetor perfil={perfil} />;
+      return (
+        <SaudeDoColetor
+          perfil={perfil}
+          abrirAgenda={acoesDaTela('T34', eu.menus).length > 0 ? (organisationId) => abrir('T34', { transmissora: organisationId }) : undefined}
+        />
+      );
     case 'T31':
       return <Fluxos perfil={perfil} podeReativar={acoesDaTela(codigo, eu.menus).includes('fazer')} />;
+    case 'T34':
+      return <AgendaDaColeta key={parametros.transmissora ?? ''} perfil={perfil} transmissora={parametros.transmissora} />;
     case 'T40':
       return <BancosSimulados perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     case 'T41':

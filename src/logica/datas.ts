@@ -35,3 +35,34 @@ export function atraso(minutos: number | undefined): string {
 export function percentual(fracao: number | undefined): string {
   return `${((fracao ?? 0) * 100).toFixed(1).replace('.', ',')}%`;
 }
+
+/** "29/11/2026" para a data que os dados cobrem; a data pura ("2026-11-29") não muda de fuso. */
+export function dataCompleta(valor: string): string {
+  const pura = /^(\d{4})-(\d{2})-(\d{2})$/.exec(valor);
+  if (pura) {
+    return `${pura[3]}/${pura[2]}/${pura[1]}`;
+  }
+  const d = emBrasilia(valor);
+  return `${dois(d.getUTCDate())}/${dois(d.getUTCMonth() + 1)}/${d.getUTCFullYear()}`;
+}
+
+/** "há 3 min", "há 2 h", "há 1 dia" entre o instante e a referência (a hora da leitura da saúde). */
+export function haQuanto(instante: string, agora: string): string {
+  const minutos = Math.max(0, Math.floor((new Date(agora).getTime() - new Date(instante).getTime()) / 60_000));
+  if (minutos < 1) {
+    return 'há menos de 1 min';
+  }
+  if (minutos < 60) {
+    return `há ${minutos} min`;
+  }
+  if (minutos < 24 * 60) {
+    return `há ${Math.floor(minutos / 60)} h`;
+  }
+  const dias = Math.floor(minutos / (24 * 60));
+  return `há ${dias} ${dias === 1 ? 'dia' : 'dias'}`;
+}
+
+/** "1.240": número inteiro com o ponto do milhar. */
+export function milhar(n: number): string {
+  return String(Math.trunc(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
+}

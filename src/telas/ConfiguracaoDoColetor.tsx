@@ -321,7 +321,9 @@ export function TransmissorasDoColetor({ perfil, podeAlterar }: Props) {
       recusa = resposta.ok ? null : resposta.problema;
     } else {
       const valor = painel!.tipo === 'editar' ? { nome: nome.trim() } : { ativa: (painel as { ativa: boolean }).ativa };
-      recusa = await salvarItem(perfil, painel!.item.chave, painel!.item.versao, valor, motivo);
+      // A lista não traz a versão das transmissoras: lê o item para mandar o If-Match que o Coletor confere (RN31).
+      const lido = await pedir<ItemDoColetor>(perfil, ITEM + painel!.item.chave);
+      recusa = lido.ok ? await salvarItem(perfil, painel!.item.chave, lido.dados.versao, valor, motivo) : lido.problema;
     }
     setSalvando(false);
     setProblema(recusa);

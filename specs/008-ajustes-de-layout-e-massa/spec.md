@@ -43,7 +43,8 @@ Revê pontos das specs 002 (motivo) e 005 (T43 e T44).
   consentimento"), o recusado continua marcado e o banco fica travado; o próximo Salvar não duplica produto.
 - Consentimento recusado depois dos produtos: o painel continua aberto e o Salvar seguinte só cria o consentimento.
 - Falha no consentimento do avulso: o cliente fica criado e o aviso diz o motivo e "crie pela página do cliente".
-- Engenharia: vê a lista, a página do cliente e a do consentimento, sem botões de mudar.
+- Só com a ação `ver`: vê a lista, a página do cliente e a do consentimento, sem botões de mudar (a Engenharia, que
+  antes só via, agora muda).
 
 ## Requisitos *(obrigatório)*
 - **FR-001**: Menu e conteúdo rolam separados; os painéis de cadastro abrem na gaveta à direita.

@@ -248,6 +248,9 @@ function Clientes({
   const [banco, setBanco] = useState('');
   // Vazio é "Todos os bancos": o Simulador lista os clientes sem filtrar por banco.
   const escolhido = banco;
+  // Vazio é "Todos os lotes"; com banco e lote, só os clientes do lote naquele banco.
+  const [lote, setLote] = useState('');
+  const lotes = useBff<{ itens: Lote[] }>(perfil, '/v1/simulador/massa/lotes');
   const [versao, setVersao] = useState(0);
   const [inicio, setInicio] = useState(0);
   const [lista, setLista] = useState<{ chave: string; clientes: Cliente[]; temMais: boolean } | null>(null);
@@ -259,12 +262,12 @@ function Clientes({
   const [bancoDoPainel, setBancoDoPainel] = useState('');
   const [comConsentimento, setComConsentimento] = useState(true);
 
-  const chave = `${escolhido}:${inicio}:${versao}`;
+  const chave = `${escolhido}:${lote}:${inicio}:${versao}`;
   useEffect(() => {
     let vivo = true;
     void pedir<{ clientes: Cliente[]; temMais?: boolean }>(perfil, '/v1/simulador/massa/clientes/consultas', {
       metodo: 'POST',
-      corpo: { ...(escolhido ? { banco: escolhido } : {}), inicio, quantidade: CLIENTES_POR_PAGINA },
+      corpo: { ...(escolhido ? { banco: escolhido } : {}), ...(lote ? { lote } : {}), inicio, quantidade: CLIENTES_POR_PAGINA },
     }).then((r) => {
       if (!vivo) return;
       setProblema(r.ok ? null : r.problema);
@@ -273,7 +276,7 @@ function Clientes({
     return () => {
       vivo = false;
     };
-  }, [perfil, escolhido, inicio, chave]);
+  }, [perfil, escolhido, lote, inicio, chave]);
 
   const abrir = (novo: typeof painel) => {
     setPainel(novo);
@@ -296,6 +299,23 @@ function Clientes({
             {bancos.map((b) => (
               <option key={b.endereco} value={b.endereco}>
                 {b.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="campo">
+          Lote
+          <select
+            value={lote}
+            onChange={(e) => {
+              setLote(e.target.value);
+              setInicio(0);
+            }}
+          >
+            <option value="">Todos os lotes</option>
+            {(lotes.estado.tipo === 'pronto' ? lotes.estado.dados.itens : []).map((l) => (
+              <option key={l.id} value={l.id}>
+                {l.id} · {l.quantidade} clientes · {new Date(l.data).toLocaleString('pt-BR')}
               </option>
             ))}
           </select>
@@ -324,7 +344,7 @@ function Clientes({
       </div>
       {problema && <ProblemaNaTela problema={problema} />}
       {!problema && lista?.chave !== chave && <Carregando />}
-      {lista?.chave === chave && lista.clientes.length === 0 && inicio === 0 && <p className="vazio">{escolhido ? 'Ainda não há massa neste banco.' : 'Ainda não há massa.'} Crie um lote ou um cliente avulso.</p>}
+      {lista?.chave === chave && lista.clientes.length === 0 && inicio === 0 && <p className="vazio">{lote ? (escolhido ? 'Este lote não tem clientes neste banco.' : 'Este lote ainda não tem clientes.') : <>{escolhido ? 'Ainda não há massa neste banco.' : 'Ainda não há massa.'} Crie um lote ou um cliente avulso.</>}</p>}
       {lista?.chave === chave && lista.clientes.length > 0 && (
         <table className="tabela" aria-label="Clientes fictícios">
           <thead>
@@ -1005,7 +1025,7 @@ function Limpeza({ perfil, podeAlterar, bancos, avisar }: Aba & { bancos: Banco[
   };
 
   if (!podeAlterar) {
-    return <p className="vazio">Só a Configuração limpa a massa.</p>;
+    return <p className="vazio">Só a Engenharia limpa a massa.</p>;
   }
 
   return (

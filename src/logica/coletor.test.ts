@@ -16,6 +16,7 @@ import {
   tipoDoCampo,
   transmissoras,
   type ItemDoColetor,
+  fraseDaReleitura,
 } from './coletor';
 
 const item = (chave: string): ItemDoColetor => ({ chave, nome: chave, versao: null, valor: null });
@@ -111,5 +112,35 @@ describe('telas do Coletor (T30, T31, T32)', () => {
       { campo: 'a', antes: '1', depois: '2' },
       { campo: 'd', antes: '—', depois: 'x' },
     ]);
+  });
+});
+
+describe('última releitura da lista na T30 (RN81a do Coletor)', () => {
+  const ultima = { tipo: 'mudancas' as const, inicio: '2026-11-30T21:26:00.000Z', fim: '2026-11-30T21:26:01.000Z', resultado: 'ok' as const, lidos: 12, gravados: 10 };
+
+  it('sem releitura na resposta não mostra a linha', () => {
+    expect(fraseDaReleitura(undefined)).toBeNull();
+    expect(fraseDaReleitura(null)).toBeNull();
+  });
+
+  it('antes da primeira rodada fica cinza', () => {
+    expect(fraseDaReleitura({ ultima: null, ultimaComSucessoEm: null })).toEqual({ cor: 'cinza', texto: 'O Coletor ainda não releu a lista de consentimentos.' });
+  });
+
+  it('a que deu certo fica verde, com lidos e gravados, no horário de Brasília', () => {
+    expect(fraseDaReleitura({ ultima, ultimaComSucessoEm: ultima.inicio })).toEqual({
+      cor: 'verde',
+      texto: '✓ Releitura da lista às 18:26:00: deu certo · 12 lidos, 10 gravados',
+    });
+    expect(fraseDaReleitura({ ultima: { ...ultima, tipo: 'inteira' }, ultimaComSucessoEm: ultima.inicio })?.texto).toMatch(/^✓ Releitura da lista inteira às/);
+  });
+
+  it('a que falhou fica vermelha, com a última certa e o motivo quando vem', () => {
+    const falhou = { ...ultima, inicio: '2026-11-30T21:29:00.000Z', resultado: 'falha' as const, lidos: 0, gravados: 0, falha: 'a página 1 da lista não respondeu (NameResolutionError).' };
+    expect(fraseDaReleitura({ ultima: falhou, ultimaComSucessoEm: '2026-11-30T21:26:00.000Z' })).toEqual({
+      cor: 'vermelho',
+      texto: '✕ Releitura da lista falhou às 18:29:00. A última que deu certo foi às 18:26:00. Motivo: a página 1 da lista não respondeu (NameResolutionError).',
+    });
+    expect(fraseDaReleitura({ ultima: { ...falhou, falha: null }, ultimaComSucessoEm: null })?.texto).toBe('✕ Releitura da lista falhou às 18:29:00. Nenhuma deu certo ainda.');
   });
 });

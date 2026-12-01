@@ -209,6 +209,10 @@ describe('telas da coleta (história 4)', () => {
         envio: { aceitesPorDestino: { mqd: 50 }, recusasPorDestino: {}, descartesPorMotivo: { duplicado: 2 }, bufferTamanho: 3, bufferIdadeMaisAntigoSegundos: 9 },
         baseDeTransacoes: { gravadosUltimaHora: 10, falhasUltimaHora: 0 },
         instancias: { ativas: 3, paradas: 0 },
+        releitura: {
+          ultima: { tipo: 'mudancas', inicio: '2026-11-27T13:41:00.000Z', fim: '2026-11-27T13:41:09.000Z', resultado: 'falha', lidos: 0, gravados: 0, falha: 'a página 1 da lista não respondeu (NameResolutionError).' },
+          ultimaComSucessoEm: '2026-11-27T13:38:00.000Z',
+        },
         alertasAbertos: [
           { nivel: 'amarelo', tipo: 'atraso', abertoEm: '2026-11-27T11:15:00.000Z', banco: 'Banco Lento', detalhe: 'Atraso acima do limite' },
           { nivel: 'vermelho', tipo: 'quarentena', abertoEm: '2026-11-27T12:00:00.000Z', banco: null, detalhe: 'Fluxos em quarentena' },
@@ -227,16 +231,20 @@ describe('telas da coleta (história 4)', () => {
     bffFalso(rotas);
     render(<App />);
     await usuario().click(await screen.findByText('Saúde'));
-    const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
+    await screen.findByRole('table', { name: 'Transmissoras' });
+    await usuario().click(screen.getByText('Detalhes técnicos'));
+    const tabela = screen.getByRole('table', { name: 'Detalhes por transmissora' });
     expect(within(tabela).getByText('2 h')).toBeInTheDocument();
     expect(within(tabela).getByText('7,9%')).toBeInTheDocument();
     expect(screen.getByText(/Instâncias: 3 ativas/)).toBeInTheDocument();
     expect(screen.getByText(/Banco Lento: Atraso acima do limite/)).toBeInTheDocument();
-    expect(screen.getByText('! Coletor: Fluxos em quarentena (e mais 2)')).toBeInTheDocument();
     expect(screen.getByText(/chamadas por resultado: sucesso 120 · erro 4/)).toBeInTheDocument();
     expect(screen.getByText(/aceites por destino: mqd 50 · recusas por destino: nenhum/)).toBeInTheDocument();
     expect(screen.getByText(/descartes por motivo: duplicado 2/)).toBeInTheDocument();
     expect(screen.getByText(/Buffer da coleta: 3 itens/)).toBeInTheDocument();
+    const releitura = screen.getByRole('status', { name: 'Releitura da lista de consentimentos' });
+    expect(releitura).toHaveTextContent('✕ Releitura da lista falhou às 10:41:00. A última que deu certo foi às 10:38:00. Motivo: a página 1 da lista não respondeu (NameResolutionError).');
+    expect(releitura).toHaveClass('releitura-vermelho');
   });
 
   it('T31 filtra por transmissora e família e carrega mais fluxos', async () => {

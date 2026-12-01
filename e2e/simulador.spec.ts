@@ -11,8 +11,8 @@ async function abrir(page: Page, perfil: string, tela: string) {
   await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('button', { name: tela }).click();
 }
 
-test('Configuração cria, edita e inativa um banco simulado, e vê a auditoria', async ({ page }) => {
-  await abrir(page, 'configuracao', 'Bancos simulados');
+test('Engenharia cria, edita e inativa um banco simulado, e vê a auditoria', async ({ page }) => {
+  await abrir(page, 'engenharia', 'Bancos simulados');
   await page.getByRole('button', { name: '+ Novo banco' }).click();
   let painel = page.getByRole('complementary', { name: 'Novo banco' });
   await painel.getByLabel(/^Nome/).fill('Banco Ponta a Ponta');
@@ -40,8 +40,8 @@ test('Configuração cria, edita e inativa um banco simulado, e vê a auditoria'
   await expect(page.getByRole('table', { name: 'Auditoria' })).toContainText('mais capacidade no teste');
 });
 
-test('Configuração copia um perfil de dados pronto e apaga a cópia', async ({ page }) => {
-  await abrir(page, 'configuracao', 'Perfis');
+test('Engenharia copia um perfil de dados pronto e apaga a cópia', async ({ page }) => {
+  await abrir(page, 'engenharia', 'Perfis');
   await page.getByRole('button', { name: 'Copiar sem-movimento' }).click();
   const painel = page.getByRole('complementary', { name: 'Copiar perfil de dados' });
   await painel.getByLabel(/^Nome/).fill('e2e-sem-movimento');
@@ -55,8 +55,8 @@ test('Configuração copia um perfil de dados pronto e apaga a cópia', async ({
   await expect(page.getByText('Perfil e2e-sem-movimento apagado.')).toBeVisible();
 });
 
-test('Configuração cria uma regra, desliga e apaga', async ({ page }) => {
-  await abrir(page, 'configuracao', 'Cenários e anomalias');
+test('Engenharia cria uma regra, desliga e apaga', async ({ page }) => {
+  await abrir(page, 'engenharia', 'Cenários e anomalias');
   await page.getByRole('button', { name: '+ Nova regra' }).click();
   const painel = page.getByRole('complementary', { name: 'Nova regra' });
   await painel.getByLabel(/^Nome/).fill('e2e-atraso');
@@ -78,10 +78,9 @@ test('Configuração cria uma regra, desliga e apaga', async ({ page }) => {
   await expect(interruptor).toHaveCount(0);
 });
 
-test('Engenharia vê os bancos simulados sem mudar', async ({ page }) => {
-  await abrir(page, 'engenharia', 'Bancos simulados');
-  await expect(page.getByRole('table', { name: 'Bancos simulados' })).toContainText('Banco Lento');
-  await expect(page.getByRole('button', { name: '+ Novo banco' })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Ver Banco Lento' }).click();
-  await expect(page.getByRole('complementary', { name: 'Ver Banco Lento' }).getByLabel(/^Nome/)).toBeDisabled();
+test('Atendimento não vê os bancos simulados', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Perfil de teste').selectOption('atendimento');
+  await expect(page.getByRole('heading', { name: 'Situação da plataforma' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Menu principal' }).getByRole('button', { name: 'Bancos simulados' })).toHaveCount(0);
 });

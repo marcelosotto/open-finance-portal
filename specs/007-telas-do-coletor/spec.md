@@ -20,7 +20,7 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
   "Mais fluxos" pelo `proximoCursor`.
 - Q: O "histórico" da T32? → A: As mudanças do item na auditoria do BFF (`listarAuditoria` com a chave), da mais nova
   para a mais velha. "Ver antes e depois" mostra, antes de salvar, o que muda campo a campo.
-- Q: A T33 para a Engenharia? → A: "Ver" abre o painel em leitura (nome, organisationId, situação).
+- Q: A T33 para quem só tem `ver`? → A: (Revisto: a Engenharia agora muda a T33.) "Ver" abre o painel em leitura (nome, organisationId, situação).
 
 ## Requisitos *(obrigatório)*
 - **FR-001**: Nenhuma rota nova no BFF nem no Coletor.

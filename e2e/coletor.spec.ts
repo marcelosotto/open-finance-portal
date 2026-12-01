@@ -3,9 +3,9 @@ import { expect, test } from '@playwright/test';
 // Contra o compose do back-office com o Coletor de verdade (perfil "coletor"), com a spec 005 do BFF. O teste muda o
 // teto da cota e volta ao que era, para o Coletor ficar como estava.
 
-test('Configuração muda a cota da coleta e volta ao que era', async ({ page }) => {
+test('Engenharia muda a cota da coleta e volta ao que era', async ({ page }) => {
   await page.goto('/');
-  await page.getByLabel('Perfil de teste').selectOption('configuracao');
+  await page.getByLabel('Perfil de teste').selectOption('engenharia');
   await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('button', { name: 'Configuração do Coletor' }).click();
   const cota = page.getByRole('table', { name: 'Valores de Cota da coleta' });
   const linha = cota.getByRole('row', { name: /Teto da coleta/ });
@@ -24,15 +24,20 @@ test('Configuração muda a cota da coleta e volta ao que era', async ({ page })
     await expect(linha.getByRole('cell').first()).toHaveText(teto);
   }
 
-  await expect(page.getByText(/última mudança: caio.teste/).first()).toBeVisible();
+  await expect(page.getByText(/última mudança: igor.teste/).first()).toBeVisible();
 });
 
-test('Engenharia vê as transmissoras sem mudar', async ({ page }) => {
+test('Engenharia vê as transmissoras com o cadastro; Atendimento não vê o Coletor', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Perfil de teste').selectOption('engenharia');
-  await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('button', { name: 'Instituições e endpoints' }).click();
+  const menu = page.getByRole('navigation', { name: 'Menu principal' });
+  await menu.getByRole('button', { name: 'Instituições e endpoints' }).click();
   await expect(page.getByRole('table', { name: 'Transmissoras' })).toBeVisible();
-  await expect(page.getByRole('button', { name: '+ Nova transmissora' })).toHaveCount(0);
+  await expect(page.getByRole('button', { name: '+ Nova transmissora' })).toBeVisible();
+
+  await page.getByLabel('Perfil de teste').selectOption('atendimento');
+  await expect(menu.getByRole('button', { name: 'Instituições e endpoints' })).toHaveCount(0);
+  await expect(menu.getByRole('button', { name: 'Configuração do Coletor' })).toHaveCount(0);
 });
 
 test('@coletor Engenharia vê captura e envio, filtra fluxos e abre o histórico e a transmissora', async ({ page }) => {
@@ -40,6 +45,7 @@ test('@coletor Engenharia vê captura e envio, filtra fluxos e abre o histórico
   await page.getByLabel('Perfil de teste').selectOption('engenharia');
   const menu = page.getByRole('navigation', { name: 'Menu principal' });
   await menu.getByRole('button', { name: 'Saúde' }).click();
+  await page.getByText('Detalhes técnicos').click();
   await expect(page.getByText(/Captura: chamadas por resultado/)).toBeVisible();
   await expect(page.getByText(/Envio: aceites por destino/)).toBeVisible();
 

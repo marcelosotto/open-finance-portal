@@ -25,7 +25,7 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
 
 ## Requisitos *(obrigatório)*
 - **FR-001**: Toda escrita DEVE mandar o motivo em `X-Motivo` (opcional na tela desde a spec 008); o erro do BFF aparece no painel, que continua aberto.
-- **FR-002**: A Engenharia vê as telas sem os botões de mudar.
+- **FR-002**: A Engenharia muda; quem tem só a ação `ver` vê as telas sem os botões de mudar. (Revisto: o back-office passou a ter só os perfis Atendimento e Engenharia; o que era da Configuração é da Engenharia.)
 - **FR-003**: As credenciais de teste só aparecem na faixa da criação.
 
 ## Critérios de sucesso

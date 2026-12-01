@@ -27,5 +27,5 @@ Testes antes da implementação (constituição IX).
 
 ## Fase 7: Ambiente e ponta a ponta
 - [x] T012 `Dockerfile` e `nginx.conf`; serviço `portal` no compose do back-office (branch próprio lá)
-- [x] T013 `e2e/*.spec.ts` contra o compose, nos três perfis
+- [x] T013 `e2e/*.spec.ts` contra o compose, nos dois perfis
 - [x] T014 Portões verdes, varredura de anonimato e commit

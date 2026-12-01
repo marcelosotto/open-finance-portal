@@ -1,3 +1,6 @@
+import type { Cor, ReleituraDaLista } from '../api/tipos';
+import { horaComSegundos } from './datas';
+
 /** Os itens do Coletor no catálogo de configuração do BFF (T32, T33; spec 005 do BFF). */
 export interface ItemDoColetor {
   chave: string;
@@ -179,4 +182,26 @@ export function diferencas(antes: Record<string, unknown>, depois: Record<string
   return campos
     .map((campo) => ({ campo, antes: mostrar(antes[campo]), depois: mostrar(depois[campo]) }))
     .filter((d) => d.antes !== d.depois);
+}
+
+/**
+ * A linha da última releitura da lista na T30 (RN81a do Coletor): verde quando deu certo, vermelha quando falhou,
+ * cinza antes da primeira. Nula quando o Coletor não manda a releitura.
+ */
+export function fraseDaReleitura(releitura: ReleituraDaLista | null | undefined): { cor: Cor; texto: string } | null {
+  if (!releitura) {
+    return null;
+  }
+  const ultima = releitura.ultima;
+  if (!ultima) {
+    return { cor: 'cinza', texto: 'O Coletor ainda não releu a lista de consentimentos.' };
+  }
+  const qual = ultima.tipo === 'inteira' ? 'Releitura da lista inteira' : 'Releitura da lista';
+  const hora = horaComSegundos(ultima.inicio);
+  if (ultima.resultado === 'ok') {
+    return { cor: 'verde', texto: `✓ ${qual} às ${hora}: deu certo · ${ultima.lidos} lidos, ${ultima.gravados} gravados` };
+  }
+  const certa = releitura.ultimaComSucessoEm ? `A última que deu certo foi às ${horaComSegundos(releitura.ultimaComSucessoEm)}.` : 'Nenhuma deu certo ainda.';
+  const motivo = ultima.falha ? ` Motivo: ${ultima.falha}` : '';
+  return { cor: 'vermelho', texto: `✕ ${qual} falhou às ${hora}. ${certa}${motivo}` };
 }

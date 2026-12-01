@@ -20,8 +20,8 @@ Respondidas pela opção recomendada, sem pausa, como o dono do produto pede no 
 - Q: Como "ver a coleta reagir"? → A: Depois de mudar, a tela diz "Mudança aplicada." e oferece "Ver a situação da
   plataforma" (T00) e "Ver a saúde do Coletor" (T30). No compose com dublês a coleta não reage (o dublê do Coletor
   é fixo); reage com o Coletor de verdade coletando do Simulador.
-- Q: Quem muda? → A: Só quem tem a ação `alterar` na tela, pelo `GET /v1/eu` (Configuração). A Engenharia vê sem os
-  botões de mudar.
+- Q: Quem muda? → A: Só quem tem a ação `alterar` na tela, pelo `GET /v1/eu` (Engenharia). (Revisto: o back-office passou a ter só os perfis Atendimento e Engenharia; o que era da Configuração é da Engenharia.) Quem só
+  tem `ver` vê sem os botões de mudar.
 - Q: Como fica o motivo? → A: (Revisto na spec 008: o campo passou a ser opcional e o portal completa o texto.) Campo obrigatório no painel, de 10 a 1000 caracteres, enviado em `X-Motivo`; o
   painel lê o item antes e manda a versão em `If-Match`. Erro do BFF (412, 422) mostra o `title` (e o `detail` do
   Simulador, quando vier).
@@ -51,4 +51,4 @@ T41 lista os perfis de comportamento e de massa; T53 lista quem mudou o quê, qu
 
 ## Critérios de sucesso
 - **SC-001**: Testes de componente e de ponta a ponta passam; a lógica pura segue com 100%.
-- **SC-002**: No compose, a Configuração muda o perfil do "banco-lento" e vê o registro na auditoria.
+- **SC-002**: No compose, a Engenharia muda o perfil do "banco-lento" e vê o registro na auditoria.
