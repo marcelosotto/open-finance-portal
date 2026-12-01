@@ -40,6 +40,7 @@ test('@coletor Engenharia vê captura e envio, filtra fluxos e abre o histórico
   await page.getByLabel('Perfil de teste').selectOption('engenharia');
   const menu = page.getByRole('navigation', { name: 'Menu principal' });
   await menu.getByRole('button', { name: 'Saúde' }).click();
+  await page.getByText('Detalhes técnicos').click();
   await expect(page.getByText(/Captura: chamadas por resultado/)).toBeVisible();
   await expect(page.getByText(/Envio: aceites por destino/)).toBeVisible();
 

@@ -231,12 +231,13 @@ describe('telas da coleta (história 4)', () => {
     bffFalso(rotas);
     render(<App />);
     await usuario().click(await screen.findByText('Saúde'));
-    const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
+    await screen.findByRole('table', { name: 'Transmissoras' });
+    await usuario().click(screen.getByText('Detalhes técnicos'));
+    const tabela = screen.getByRole('table', { name: 'Detalhes por transmissora' });
     expect(within(tabela).getByText('2 h')).toBeInTheDocument();
     expect(within(tabela).getByText('7,9%')).toBeInTheDocument();
     expect(screen.getByText(/Instâncias: 3 ativas/)).toBeInTheDocument();
     expect(screen.getByText(/Banco Lento: Atraso acima do limite/)).toBeInTheDocument();
-    expect(screen.getByText('! Coletor: Fluxos em quarentena (e mais 2)')).toBeInTheDocument();
     expect(screen.getByText(/chamadas por resultado: sucesso 120 · erro 4/)).toBeInTheDocument();
     expect(screen.getByText(/aceites por destino: mqd 50 · recusas por destino: nenhum/)).toBeInTheDocument();
     expect(screen.getByText(/descartes por motivo: duplicado 2/)).toBeInTheDocument();

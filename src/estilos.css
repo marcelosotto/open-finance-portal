@@ -146,3 +146,21 @@ details summary {
   cursor: pointer;
   color: var(--primaria);
 }
+
+/* Saúde do Coletor (T30) e Agenda da coleta (T34) */
+.filtros { display: flex; flex-wrap: wrap; gap: 12px; align-items: flex-end; margin: 12px 0; }
+.faixa { display: flex; gap: 8px; align-items: baseline; margin: 12px 0; padding: 10px 14px; border-radius: 6px; border: 1px solid var(--borda); font-weight: 600; }
+.borda-verde { border-color: var(--verde); } .borda-amarelo { border-color: var(--amarelo); }
+.borda-vermelho { border-color: var(--vermelho); } .borda-cinza { border-color: var(--borda); }
+.cartoes { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 12px; margin: 12px 0 16px; }
+.cartao { background: var(--painel); border: 1px solid var(--borda); border-radius: 6px; padding: 12px 14px; }
+.cartao h2 { margin: 0 0 4px; font-size: 14px; color: var(--suave); font-weight: 600; }
+.cartao .numero { margin: 0; font-size: 28px; font-weight: 700; }
+.cartao .numero-texto { margin: 4px 0; font-size: 18px; font-weight: 700; }
+.cartao .nota { margin: 2px 0 0; }
+.tabela th[title] { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
+.miudo { display: block; color: var(--suave); font-size: 12px; font-family: ui-monospace, monospace; overflow-wrap: anywhere; }
+.linha-de-baixo { display: block; font-size: 13px; font-weight: 600; }
+button.alternar[aria-pressed='true'] { border-color: var(--primaria); color: var(--primaria); background: var(--cinza-f); }
+.detalhes-tecnicos { margin: 16px 0; }
+.detalhes-tecnicos .tabela { margin: 8px 0; }

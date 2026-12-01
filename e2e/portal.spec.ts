@@ -40,7 +40,9 @@ test('Atendimento busca o cliente por CPF e vê o caso em frases', async ({ page
 test('Engenharia abre a saúde do Coletor e os fluxos @dubles', async ({ page }) => {
   await entrarComo(page, 'engenharia');
   await page.getByRole('button', { name: 'Ver detalhe técnico' }).click();
-  const tabela = page.getByRole('table', { name: 'Transmissoras' });
+  await expect(page.getByRole('table', { name: 'Transmissoras' })).toContainText('Banco Lento');
+  await page.getByText('Detalhes técnicos').click();
+  const tabela = page.getByRole('table', { name: 'Detalhes por transmissora' });
   await expect(tabela).toContainText('Banco Lento');
   await expect(tabela).toContainText('2 h');
   await menu(page).getByRole('button', { name: 'Fluxos com atenção' }).click();

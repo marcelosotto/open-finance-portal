@@ -1,7 +1,7 @@
 import type { Menu, TelaDoMenu } from '../api/tipos';
 
 /** As telas que o portal já desenha nesta spec. As demais abrem "Esta tela ainda não está disponível." */
-export const TELAS_PRONTAS = new Set(['T00', 'T01', 'T30', 'T31', 'T32', 'T33', 'T40', 'T41', 'T42', 'T43', 'T45', 'T53']);
+export const TELAS_PRONTAS = new Set(['T00', 'T01', 'T30', 'T31', 'T32', 'T33', 'T34', 'T40', 'T41', 'T42', 'T43', 'T45', 'T53']);
 
 /** As ações que o BFF liberou na tela (RN04); "alterar" liga os botões de mudar. */
 export function acoesDaTela(codigo: string, menus: readonly Menu[]): readonly string[] {
@@ -23,9 +23,25 @@ export function menuNavegavel(menus: readonly Menu[]): Menu[] {
     .filter((m) => m.telas.length > 0);
 }
 
+/** O endereço da tela com o filtro de entrada ("#T34?transmissora=…"), para abrir de outra tela e recarregar. */
+export function enderecoDaTela(codigo: string, parametros: Record<string, string> = {}): string {
+  const consulta = new URLSearchParams(parametros).toString();
+  return consulta ? `${codigo}?${consulta}` : codigo;
+}
+
+/** O código e o filtro de entrada do endereço (#T34?transmissora=…). */
+export function lerEndereco(hash: string): { codigo: string; parametros: Record<string, string> } {
+  const texto = hash.replace(/^#/, '');
+  const i = texto.indexOf('?');
+  if (i < 0) {
+    return { codigo: texto, parametros: {} };
+  }
+  return { codigo: texto.slice(0, i), parametros: Object.fromEntries(new URLSearchParams(texto.slice(i + 1))) };
+}
+
 /** A tela pedida no endereço (#T30), se o BFF a liberou; senão, a T00. */
 export function telaInicial(hash: string, menus: readonly Menu[]): string {
-  const codigo = hash.replace(/^#/, '');
+  const { codigo } = lerEndereco(hash);
   const liberada = menuNavegavel(menus).some((m) => m.telas.some((t) => t.codigo === codigo));
   return liberada ? codigo : 'T00';
 }

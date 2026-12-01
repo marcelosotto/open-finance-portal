@@ -1,115 +1,227 @@
 import { useState } from 'react';
 import { pedir } from '../api/bff';
-import type { Fluxo, Problema, SaudeDoColetor as Saude } from '../api/tipos';
+import type { Fluxo, Problema, ResumoDosFluxos, SaudeDoColetor as Saude } from '../api/tipos';
 import { Carregando, PainelLateral, ProblemaNaTela, Semaforo, Topo, useBff } from '../componentes/Basicos';
-import { atraso, diaEHora, horaComSegundos, percentual } from '../logica/datas';
+import { SEM_FILTRO, SITUACOES_DO_FLUXO, TIPOS_DE_COLETA, caminhoDaAgenda, dadosAte, desfecho, doTipo, falhasSeguidas, frequencia, nomeDoFluxo, proximaColeta, type FiltrosDaAgenda } from '../logica/agenda';
+import { atraso, diaEHora, haQuanto, horaComSegundos, milhar, percentual } from '../logica/datas';
 import { conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
-import { FAMILIAS, PREFIXO_DA_TRANSMISSORA, alertaPrincipal, caminhoDosFluxos, contagens, fraseDaReleitura, transmissoras, type ItemDoColetor } from '../logica/coletor';
+import { FAMILIAS, PREFIXO_DA_TRANSMISSORA, caminhoDosFluxos, contagens, fraseDaReleitura, transmissoras, type ItemDoColetor } from '../logica/coletor';
+import { SELOS, cartaoDaReleitura, cartoes, fraseDoTopo, linhasPorTransmissora } from '../logica/saude';
 import { alternar, fraseDaReativacao } from '../logica/reativacao';
 import { CampoDoMotivo, Recusa } from './Simulador';
 
-/** T30 — Saúde do Coletor (C-05, C-10), atualizada a cada 30 segundos. */
-export function SaudeDoColetor({ perfil }: { perfil: PerfilDeTeste }) {
+/** As explicações dos títulos da tabela da T30, ao passar o mouse. */
+const EXPLICACOES = {
+  transmissora: 'O banco de onde o Coletor busca os dados. Clique no nome para ver a agenda da coleta dele.',
+  situacao: 'Em dia: nada atrasado. Atenção: algum fluxo atrasado ou taxa de erro alta. Parado: há fluxos ativos e nenhum em dia.',
+  ativos: 'Fluxos que o Coletor está coletando (sem os desligados, em quarentena ou bloqueados).',
+  emDia: 'Fluxos ativos cuja próxima coleta ainda não passou da hora.',
+  atrasados: 'Fluxos ativos que já passaram da hora de coletar, e há quanto tempo espera o mais atrasado.',
+  ultimaColeta: 'Quando o Coletor coletou algum fluxo desta transmissora pela última vez.',
+  ultimaHora: 'Coletas da última hora que deram certo e as que deram erro.',
+};
+
+/**
+ * T30 — Saúde do Coletor (C-05, C-10), atualizada a cada 30 segundos. Junta a saúde e o resumo dos fluxos pelo
+ * organisationId; sem o resumo, mostra só o que a saúde manda e esconde as colunas que dependem dele.
+ */
+export function SaudeDoColetor({ perfil, abrirAgenda }: { perfil: PerfilDeTeste; abrirAgenda?: (organisationId: string) => void }) {
   const { estado, recarregar } = useBff<Saude>(perfil, '/v1/coletor/saude', 30_000);
-  const releitura = estado.tipo === 'pronto' ? fraseDaReleitura(estado.dados.releitura) : null;
+  const doResumo = useBff<ResumoDosFluxos>(perfil, '/v1/coletor/fluxos/resumo', 30_000);
+  const resumo = doResumo.estado.tipo === 'pronto' ? doResumo.estado.dados : null;
   return (
     <section>
       <Topo
         titulo="Coletor › Saúde"
-        explicacao="Se o Coletor está capturando, coletando e enviando. Atualiza a cada 30 segundos."
+        explicacao="Se o Coletor está em dia com a coleta, por transmissora. Atualiza a cada 30 segundos."
         extra={
-          estado.tipo === 'pronto' && (
-            <>
-              {alertaPrincipal(estado.dados.alertasAbertos) && <span className="alerta-principal">! {alertaPrincipal(estado.dados.alertasAbertos)}</span>}{' '}
-              {estado.dados.atualizadoEm && <span className="atualizado">atualizado às {horaComSegundos(estado.dados.atualizadoEm)}</span>}
-            </>
-          )
+          estado.tipo === 'pronto' &&
+          estado.dados.atualizadoEm && <span className="atualizado">atualizado às {horaComSegundos(estado.dados.atualizadoEm)} · a cada 30 s</span>
         }
       />
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && (
-        <>
-          <p className="geral">
-            <Semaforo cor={estado.dados.semaforo} /> {estado.dados.motivo}
-          </p>
-          {releitura && (
-            <p className={`releitura releitura-${releitura.cor}`} role="status" aria-label="Releitura da lista de consentimentos">
-              {releitura.texto}
-            </p>
-          )}
-          <table className="tabela" aria-label="Transmissoras">
-            <thead>
-              <tr>
-                <th>Transmissora</th>
-                <th>Situação</th>
-                <th>Vencidos</th>
-                <th>Atraso</th>
-                <th>Coletas/h</th>
-                <th>429</th>
-                <th>423</th>
-                <th>529</th>
-                <th>Erro</th>
-                <th>Quarentena</th>
-                <th>Bloqueados</th>
-              </tr>
-            </thead>
-            <tbody>
-              {estado.dados.transmissoras.map((t) => (
-                <tr key={t.nome}>
-                  <th scope="row">{t.nome}</th>
-                  <td>
-                    <Semaforo cor={t.cor} />
-                  </td>
-                  <td>{t.vencidos ?? 0}</td>
-                  <td>{atraso(t.atrasoMinutos)}</td>
-                  <td>{t.coletasUltimaHora ?? 0}</td>
-                  <td>{t.respostas429 ?? 0}</td>
-                  <td>{t.respostas423 ?? 0}</td>
-                  <td>{t.respostas529 ?? 0}</td>
-                  <td>{percentual(t.taxaDeErro)}</td>
-                  <td>{t.emQuarentena ?? 0}</td>
-                  <td>{t.bloqueados ?? 0}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-          <ul className="resumo-tecnico">
-            <li>
-              Captura: chamadas por resultado: {contagens(estado.dados.captura?.chamadasPorResultado)}. Registros por papel, URLs fora do catálogo e versões da
-              biblioteca: o Coletor ainda não informa.
-            </li>
-            <li>
-              Envio: aceites por destino: {contagens(estado.dados.envio?.aceitesPorDestino)} · recusas por destino: {contagens(estado.dados.envio?.recusasPorDestino)} ·
-              descartes por motivo: {contagens(estado.dados.envio?.descartesPorMotivo)}
-            </li>
-            <li>
-              Buffer da coleta: {estado.dados.envio?.bufferTamanho ?? 0} itens, o mais antigo com {estado.dados.envio?.bufferIdadeMaisAntigoSegundos ?? 0} s
-            </li>
-            <li>
-              Base de transações: {estado.dados.baseDeTransacoes?.gravadosUltimaHora ?? 0} gravados e {estado.dados.baseDeTransacoes?.falhasUltimaHora ?? 0} falhas na última hora
-            </li>
-            <li>
-              Instâncias: {estado.dados.instancias?.ativas ?? 0} ativas · {estado.dados.instancias?.paradas ?? 0} paradas
-            </li>
-          </ul>
-          <h2>Alertas abertos</h2>
-          {(estado.dados.alertasAbertos ?? []).length === 0 ? (
-            <p className="vazio">Nenhum alerta aberto.</p>
-          ) : (
-            <ul className="alertas">
-              {estado.dados.alertasAbertos!.map((a) => (
-                <li key={`${a.tipo}-${a.abertoEm}`}>
-                  <Semaforo cor={a.nivel === 'vermelho' ? 'vermelho' : a.nivel === 'amarelo' ? 'amarelo' : 'cinza'} palavra={a.nivel} />{' '}
-                  {a.banco ?? 'Coletor'}: {a.detalhe} (desde {diaEHora(a.abertoEm)})
-                </li>
-              ))}
-            </ul>
-          )}
-        </>
-      )}
+      {estado.tipo === 'pronto' && <PainelDaSaude saude={estado.dados} resumo={resumo} resumoFaltando={doResumo.estado.tipo === 'erro'} abrirAgenda={abrirAgenda} />}
     </section>
+  );
+}
+
+function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda }: { saude: Saude; resumo: ResumoDosFluxos | null; resumoFaltando: boolean; abrirAgenda?: (organisationId: string) => void }) {
+  const agora = saude.atualizadoEm ?? new Date().toISOString();
+  const linhas = linhasPorTransmissora(saude.transmissoras, resumo);
+  const numeros = cartoes(linhas, resumo);
+  const faixa = fraseDoTopo(saude, linhas, numeros);
+  const lista = cartaoDaReleitura(saude.releitura, agora);
+  const releitura = fraseDaReleitura(saude.releitura);
+  const comResumo = resumo !== null;
+  return (
+    <>
+      <p className={`faixa cor-fundo-${faixa.cor} borda-${faixa.cor}`} role="status" aria-label="Resumo da coleta">
+        <Semaforo cor={faixa.cor} palavra="" /> {faixa.texto}
+      </p>
+      {resumoFaltando && <p className="nota">O resumo dos fluxos não veio: a tela mostra só o que a saúde do Coletor manda.</p>}
+      <div className="cartoes">
+        <article className="cartao" aria-label="Em dia">
+          <h2>Em dia</h2>
+          <p className="numero">{numeros.emDia === null ? '—' : milhar(numeros.emDia)}</p>
+          <p className="nota">{numeros.ativos === null ? 'sem o resumo dos fluxos' : `de ${milhar(numeros.ativos)} fluxos ativos`}</p>
+        </article>
+        <article className={`cartao ${numeros.atrasados > 0 ? 'borda-amarelo' : ''}`} aria-label="Atrasados">
+          <h2>Atrasados</h2>
+          <p className="numero">{milhar(numeros.atrasados)}</p>
+          <p className="nota">passaram da hora de coletar</p>
+        </article>
+        <article className="cartao" aria-label="Coletas na última hora">
+          <h2>Coletas na última hora</h2>
+          <p className="numero">{milhar(numeros.coletas)}</p>
+          <p className="nota">
+            {milhar(numeros.ok)} deram certo · {milhar(numeros.erro)} com erro
+          </p>
+        </article>
+        <article className={`cartao borda-${lista.cor} ${lista.cor === 'vermelho' ? 'cor-fundo-vermelho' : ''}`} aria-label="Lista de consentimentos">
+          <h2>Lista de consentimentos</h2>
+          <p className={`numero-texto ${lista.cor === 'vermelho' ? 'cor-vermelho' : ''}`}>{lista.principal}</p>
+          <p className="nota">{lista.detalhe}</p>
+        </article>
+      </div>
+      <table className="tabela" aria-label="Transmissoras">
+        <thead>
+          <tr>
+            <th scope="col" title={EXPLICACOES.transmissora}>
+              Transmissora
+            </th>
+            <th scope="col" title={EXPLICACOES.situacao}>
+              Situação
+            </th>
+            {comResumo && (
+              <th scope="col" title={EXPLICACOES.ativos}>
+                Fluxos ativos
+              </th>
+            )}
+            {comResumo && (
+              <th scope="col" title={EXPLICACOES.emDia}>
+                Em dia
+              </th>
+            )}
+            <th scope="col" title={EXPLICACOES.atrasados}>
+              Atrasados
+            </th>
+            {comResumo && (
+              <th scope="col" title={EXPLICACOES.ultimaColeta}>
+                Última coleta
+              </th>
+            )}
+            <th scope="col" title={EXPLICACOES.ultimaHora}>
+              Na última hora
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((l) => (
+            <tr key={l.organisationId ?? l.nome}>
+              <th scope="row">
+                {abrirAgenda && l.organisationId ? (
+                  <button type="button" className="link" onClick={() => abrirAgenda(l.organisationId!)}>
+                    {l.nome}
+                  </button>
+                ) : (
+                  l.nome
+                )}
+              </th>
+              <td>
+                <Semaforo cor={SELOS[l.situacao].cor} palavra={SELOS[l.situacao].palavra} />
+              </td>
+              {comResumo && <td>{l.ativos === null ? '—' : milhar(l.ativos)}</td>}
+              {comResumo && <td>{l.emDia === null ? '—' : milhar(l.emDia)}</td>}
+              <td>{l.vencidos > 0 ? `${milhar(l.vencidos)} · ${atraso(l.atrasoMinutos)}` : '0'}</td>
+              {comResumo && <td>{l.ultimaColetaEm ? haQuanto(l.ultimaColetaEm, agora) : '—'}</td>}
+              <td>{l.ultimaHora ? `${milhar(l.ultimaHora.ok)} ok · ${milhar(l.ultimaHora.erro)} ${l.ultimaHora.erro === 1 ? 'erro' : 'erros'}` : '—'}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      {linhas.length === 0 && <p className="vazio">Nenhuma transmissora na saúde do Coletor.</p>}
+      <details className="detalhes-tecnicos">
+        <summary>Detalhes técnicos</summary>
+        <table className="tabela" aria-label="Detalhes por transmissora">
+          <thead>
+            <tr>
+              <th>Transmissora</th>
+              <th>Semáforo</th>
+              <th>Vencidos</th>
+              <th>Atraso</th>
+              <th>Coletas/h</th>
+              <th>429</th>
+              <th>423</th>
+              <th>529</th>
+              <th>Erro</th>
+              <th>Quarentena</th>
+              <th>Bloqueados</th>
+            </tr>
+          </thead>
+          <tbody>
+            {saude.transmissoras.map((t) => (
+              <tr key={t.organisationId ?? t.nome}>
+                <th scope="row">{t.nome}</th>
+                <td>
+                  <Semaforo cor={t.cor} />
+                </td>
+                <td>{t.vencidos ?? 0}</td>
+                <td>{atraso(t.atrasoMinutos)}</td>
+                <td>{t.coletasUltimaHora ?? 0}</td>
+                <td>{t.respostas429 ?? 0}</td>
+                <td>{t.respostas423 ?? 0}</td>
+                <td>{t.respostas529 ?? 0}</td>
+                <td>{percentual(t.taxaDeErro)}</td>
+                <td>{t.emQuarentena ?? 0}</td>
+                <td>{t.bloqueados ?? 0}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        <ul className="resumo-tecnico">
+          <li>
+            Semáforo geral: <Semaforo cor={saude.semaforo} /> {saude.motivo ?? '—'}
+          </li>
+          {releitura && (
+            <li className={`releitura releitura-${releitura.cor}`} role="status" aria-label="Releitura da lista de consentimentos">
+              {releitura.texto}
+            </li>
+          )}
+          <li>
+            Captura: chamadas por resultado: {contagens(saude.captura?.chamadasPorResultado)}. Registros por papel, URLs fora do catálogo e versões da
+            biblioteca: o Coletor ainda não informa.
+          </li>
+          <li>
+            Envio: aceites por destino: {contagens(saude.envio?.aceitesPorDestino)} · recusas por destino: {contagens(saude.envio?.recusasPorDestino)} ·
+            descartes por motivo: {contagens(saude.envio?.descartesPorMotivo)}
+          </li>
+          <li>
+            Buffer da coleta: {saude.envio?.bufferTamanho ?? 0} itens, o mais antigo com {saude.envio?.bufferIdadeMaisAntigoSegundos ?? 0} s
+          </li>
+          <li>
+            Base de transações: {saude.baseDeTransacoes?.gravadosUltimaHora ?? 0} gravados e {saude.baseDeTransacoes?.falhasUltimaHora ?? 0} falhas na última hora
+          </li>
+          <li>
+            Instâncias: {saude.instancias?.ativas ?? 0} ativas · {saude.instancias?.paradas ?? 0} paradas
+          </li>
+        </ul>
+      </details>
+      <h2>Alertas abertos</h2>
+      {(saude.alertasAbertos ?? []).length === 0 ? (
+        <p className="vazio">Nenhum alerta aberto.</p>
+      ) : (
+        <ul className="alertas">
+          {saude.alertasAbertos!.map((a) => (
+            <li key={`${a.tipo}-${a.abertoEm}`}>
+              <Semaforo cor={a.nivel === 'vermelho' ? 'vermelho' : a.nivel === 'amarelo' ? 'amarelo' : 'cinza'} palavra={a.nivel} /> {a.banco ?? 'Coletor'}: {a.detalhe} (desde{' '}
+              {diaEHora(a.abertoEm)})
+            </li>
+          ))}
+        </ul>
+      )}
+    </>
   );
 }
 
@@ -318,6 +430,163 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
           {problema && <Recusa problema={problema} />}
         </PainelLateral>
       )}
+    </section>
+  );
+}
+
+/**
+ * T34 — Agenda da coleta: o que o Coletor coleta de cada consentimento, quando coletou e quando coleta de novo,
+ * sempre ordenada pela próxima coleta. A transmissora pode chegar filtrada da T30.
+ */
+export function AgendaDaColeta({ perfil, transmissora = '' }: { perfil: PerfilDeTeste; transmissora?: string }) {
+  const [filtros, setFiltros] = useState<FiltrosDaAgenda>({ ...SEM_FILTRO, transmissora });
+  const [texto, setTexto] = useState('');
+  const caminho = caminhoDaAgenda(filtros);
+  const { estado, recarregar } = useBff<{ itens: Fluxo[]; proximoCursor?: string | null }>(perfil, caminho);
+  const resumo = useBff<ResumoDosFluxos>(perfil, '/v1/coletor/fluxos/resumo');
+  const [mais, setMais] = useState<{ caminho: string; itens: Fluxo[]; cursor: string | null } | null>(null);
+  const [problemaDaLista, setProblemaDaLista] = useState<Problema | null>(null);
+  const extras = mais?.caminho === caminho ? mais : null;
+  const itens = estado.tipo === 'pronto' ? doTipo([...estado.dados.itens, ...(extras?.itens ?? [])], filtros.tipo) : [];
+  const proximo = extras ? extras.cursor : estado.tipo === 'pronto' ? (estado.dados.proximoCursor ?? null) : null;
+
+  const opcoes = resumo.estado.tipo === 'pronto' ? resumo.estado.dados.itens.map((t) => ({ id: t.organisationId, nome: t.nome })) : [];
+  if (filtros.transmissora && !opcoes.some((o) => o.id === filtros.transmissora)) {
+    opcoes.push({ id: filtros.transmissora, nome: filtros.transmissora });
+  }
+
+  const filtrar = (novos: Partial<FiltrosDaAgenda>) => {
+    setFiltros({ ...filtros, ...novos });
+    setProblemaDaLista(null);
+  };
+
+  const carregarMais = async () => {
+    const resposta = await pedir<{ itens: Fluxo[]; proximoCursor?: string | null }>(perfil, caminhoDaAgenda(filtros, proximo));
+    if (!resposta.ok) {
+      setProblemaDaLista(resposta.problema);
+      return;
+    }
+    setProblemaDaLista(null);
+    setMais({ caminho, itens: [...(extras?.itens ?? []), ...resposta.dados.itens], cursor: resposta.dados.proximoCursor ?? null });
+  };
+
+  return (
+    <section>
+      <Topo titulo="Coletor › Agenda da coleta" explicacao="O que o Coletor coleta de cada consentimento, quando coletou e quando coleta de novo." />
+      <div className="filtros">
+        <label className="campo">
+          Transmissora
+          <select value={filtros.transmissora} onChange={(e) => filtrar({ transmissora: e.target.value })}>
+            <option value="">Todas</option>
+            {opcoes.map((o) => (
+              <option key={o.id} value={o.id}>
+                {o.nome}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="campo">
+          Tipo de coleta
+          <select value={filtros.tipo} onChange={(e) => filtrar({ tipo: e.target.value })}>
+            <option value="">Todos</option>
+            {TIPOS_DE_COLETA.map((t) => (
+              <option key={`${t.familia}:${t.fluxo}`} value={`${t.familia}:${t.fluxo}`}>
+                {t.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="campo">
+          Situação
+          <select value={filtros.estado} onChange={(e) => filtrar({ estado: e.target.value })}>
+            <option value="">Todas</option>
+            {SITUACOES_DO_FLUXO.map((s) => (
+              <option key={s.estado} value={s.estado}>
+                {s.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+        <button type="button" className="alternar" aria-pressed={filtros.atrasados} onClick={() => filtrar({ atrasados: !filtros.atrasados })}>
+          Só atrasados
+        </button>
+        <form
+          className="busca-em-linha"
+          role="search"
+          onSubmit={(e) => {
+            e.preventDefault();
+            filtrar({ busca: texto });
+          }}
+        >
+          <label className="campo">
+            Consentimento ou recurso
+            <input value={texto} placeholder="urn:… ou resourceId" onChange={(e) => setTexto(e.target.value)} />
+          </label>
+          <button type="submit">Buscar</button>
+        </form>
+      </div>
+      {estado.tipo === 'carregando' && <Carregando />}
+      {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
+      {estado.tipo === 'pronto' && itens.length === 0 && <p className="vazio">Nenhum fluxo com esses filtros.</p>}
+      {estado.tipo === 'pronto' && itens.length > 0 && (
+        <table className="tabela" aria-label="Agenda da coleta">
+          <thead>
+            <tr>
+              <th scope="col">Transmissora</th>
+              <th scope="col">O que coleta</th>
+              <th scope="col">Frequência</th>
+              <th scope="col">Última coleta</th>
+              <th scope="col">Próxima coleta</th>
+              <th scope="col">Dados até</th>
+            </tr>
+          </thead>
+          <tbody>
+            {itens.map((f) => {
+              const ultimo = desfecho(f.ultimoDesfecho);
+              const falhas = falhasSeguidas(f.falhasSeguidas);
+              const proxima = proximaColeta(f);
+              return (
+                <tr key={f.fluxoId}>
+                  <td>
+                    {f.transmissora || '—'}
+                    <small className="miudo">{f.consentId || '—'}</small>
+                  </td>
+                  <td>
+                    {nomeDoFluxo(f.familia, f.fluxo)}
+                    <small className="miudo">{f.resourceId || '—'}</small>
+                  </td>
+                  <td>{frequencia(f.periodicidade)}</td>
+                  <td>
+                    {f.ultimaColetaEm ? diaEHora(f.ultimaColetaEm) : '—'}
+                    {f.ultimoDesfecho && <span className={`linha-de-baixo cor-${ultimo.cor}`}>{ultimo.texto}</span>}
+                    {falhas && <small className="miudo">{falhas}</small>}
+                  </td>
+                  <td>
+                    {proxima.quando}
+                    {proxima.notas.map((n) => (
+                      <span key={n.texto} className={`linha-de-baixo cor-${n.cor}`}>
+                        {n.texto}
+                      </span>
+                    ))}
+                  </td>
+                  <td>{dadosAte(f.dataCoberta)}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+      {estado.tipo === 'pronto' && (
+        <div className="paginacao">
+          <span className="nota">Mostrando {milhar(itens.length)} {itens.length === 1 ? 'fluxo' : 'fluxos'} · ordenados pela próxima coleta</span>
+          {proximo && (
+            <button type="button" onClick={() => void carregarMais()}>
+              Carregar mais
+            </button>
+          )}
+        </div>
+      )}
+      {problemaDaLista && <ProblemaNaTela problema={problemaDaLista} />}
     </section>
   );
 }

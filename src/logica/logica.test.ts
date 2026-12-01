@@ -10,7 +10,7 @@ import {
   valido,
 } from './criterios';
 import { atraso, diaEHora, horaComSegundos, percentual } from './datas';
-import { SITUACAO, TELAS_PRONTAS, menuNavegavel, nomeDaTela, telaInicial } from './menus';
+import { SITUACAO, TELAS_PRONTAS, enderecoDaTela, lerEndereco, menuNavegavel, nomeDaTela, telaInicial } from './menus';
 import { PERFIS, guardarPerfil, perfilGuardado } from './perfis';
 import type { Menu } from '../api/tipos';
 
@@ -137,6 +137,15 @@ describe('menu do BFF (RN04)', () => {
     expect(telaInicial('#T30', menus)).toBe('T30');
     expect(telaInicial('#T07', menus)).toBe('T00');
     expect(telaInicial('', menus)).toBe('T00');
+    expect(telaInicial('#T30?transmissora=abc', menus)).toBe('T30');
+  });
+
+  it('endereço com o filtro de entrada', () => {
+    expect(enderecoDaTela('T34')).toBe('T34');
+    expect(enderecoDaTela('T34', { transmissora: 'a b' })).toBe('T34?transmissora=a+b');
+    expect(lerEndereco('#T34?transmissora=a+b')).toEqual({ codigo: 'T34', parametros: { transmissora: 'a b' } });
+    expect(lerEndereco('#T30')).toEqual({ codigo: 'T30', parametros: {} });
+    expect(TELAS_PRONTAS.has('T34')).toBe(true);
   });
 
   it('nome da tela', () => {
