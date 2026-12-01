@@ -9,7 +9,7 @@ import {
   tipoDoDocumento,
   valido,
 } from './criterios';
-import { atraso, diaEHora, horaComSegundos, percentual } from './datas';
+import { atraso, diaEHora, horaComSegundos, percentual, quandoComHora } from './datas';
 import { SITUACAO, TELAS_PRONTAS, enderecoDaTela, lerEndereco, menuNavegavel, nomeDaTela, telaInicial } from './menus';
 import { PERFIS, guardarPerfil, perfilGuardado } from './perfis';
 import type { Menu } from '../api/tipos';
@@ -114,6 +114,16 @@ describe('datas no horário de Brasília', () => {
     expect(atraso(90)).toBe('1 h 30 min');
     expect(percentual(0.004)).toBe('0,4%');
     expect(percentual(undefined)).toBe('0,0%');
+  });
+
+  it('hoje, ontem e amanhã pelo dia de Brasília (T02)', () => {
+    const agora = '2026-11-23T12:00:00.000Z';
+    expect(quandoComHora('2026-11-23T10:00:00.000Z', agora)).toBe('Hoje às 07:00');
+    // 01:00 UTC do dia 23 ainda é dia 22 em Brasília.
+    expect(quandoComHora('2026-11-23T01:00:00.000Z', agora)).toBe('Ontem às 22:00');
+    expect(quandoComHora('2026-11-24T09:05:00.000Z', agora)).toBe('Amanhã às 06:05');
+    expect(quandoComHora('2026-11-20T17:02:00.000Z', agora)).toBe('20/11 às 14:02');
+    expect(quandoComHora('2020-01-01T12:00:00.000Z')).toBe('01/01 às 09:00');
   });
 });
 

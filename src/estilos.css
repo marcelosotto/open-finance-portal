@@ -164,3 +164,15 @@ details summary {
 button.alternar[aria-pressed='true'] { border-color: var(--primaria); color: var(--primaria); background: var(--cinza-f); }
 .detalhes-tecnicos { margin: 16px 0; }
 .detalhes-tecnicos .tabela { margin: 8px 0; }
+
+/* Resultado do cliente (T02): uma tabela por banco; só o que não está verde ganha cor e a frase do motivo. */
+.secao .banco { margin: 0 0 12px; }
+.banco.borda-verde, .banco.borda-cinza { border-color: var(--borda); }
+.tabela-do-banco { border: 0; table-layout: fixed; }
+.tabela-do-banco th { color: var(--suave); font-weight: 600; font-size: 13px; }
+.tabela-do-banco th:first-child { width: 30%; }
+.tabela-do-banco tr.com-problema td { border-bottom: 0; }
+.tabela-do-banco tr.frase-do-problema td { padding-top: 0; color: var(--texto); }
+.tabela-do-banco tbody tr:last-child td { border-bottom: 0; }
+.em-dia { color: var(--verde); }
+.banco .nota { margin: 8px 0 0; }

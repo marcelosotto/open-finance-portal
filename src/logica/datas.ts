@@ -20,6 +20,16 @@ export function diaEHora(instante: string): string {
   return `${dois(d.getUTCDate())}/${dois(d.getUTCMonth() + 1)} às ${dois(d.getUTCHours())}:${dois(d.getUTCMinutes())}`;
 }
 
+/** "Hoje às 07:00", "Ontem às 22:10", "Amanhã às 06:05" ou "20/11 às 14:02", no horário de Brasília (T02). */
+export function quandoComHora(instante: string, agora: string = new Date().toISOString()): string {
+  const d = emBrasilia(instante);
+  const hora = `${dois(d.getUTCHours())}:${dois(d.getUTCMinutes())}`;
+  const dia = (x: Date) => Math.floor(x.getTime() / 86_400_000);
+  const nomes: Record<number, string> = { 0: 'Hoje', [-1]: 'Ontem', 1: 'Amanhã' };
+  const nome = nomes[dia(d) - dia(emBrasilia(agora))];
+  return nome ? `${nome} às ${hora}` : diaEHora(instante);
+}
+
 /** "4 min", "2 h", "1 h 30 min" para o atraso da coleta (T30). */
 export function atraso(minutos: number | undefined): string {
   const m = minutos ?? 0;

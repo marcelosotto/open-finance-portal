@@ -106,8 +106,28 @@ export const RESULTADO = {
           banco: 'Banco Alfa',
           cor: 'amarelo',
           produtos: [
-            { produto: 'Cartão de crédito', cor: 'amarelo', motivo: { codigo: 'FR-12', texto: 'O Banco Alfa pediu para esperarmos um pouco.', quando: '2026-11-26T13:15:00.000Z', cor: 'amarelo', banco: 'Banco Alfa', produto: 'Cartão de crédito' } },
-            { produto: 'Conta', cor: 'cinza', motivo: null },
+            {
+              produto: 'Cartão de crédito',
+              cor: 'amarelo',
+              motivo: { codigo: 'FR-12', texto: 'O Banco Alfa pediu para esperarmos um pouco.', quando: '2026-11-20T13:15:00.000Z', cor: 'amarelo', banco: 'Banco Alfa', produto: 'Cartão de crédito' },
+              situacao: 'Falhou 3 vezes seguidas',
+              coleta: { ultimaColetaEm: '2026-11-20T13:15:00.000Z', dadosAte: '2026-11-18', deuCerto: false, falhasSeguidas: 3, proximaTentativa: '2026-11-20T14:15:00.000Z' },
+            },
+            { produto: 'Conta', cor: 'cinza', motivo: null, situacao: 'Sem informação', coleta: null },
+          ],
+        },
+        {
+          banco: 'Banco Delta',
+          cor: 'verde',
+          produtos: [
+            { produto: 'Câmbio', cor: 'verde', motivo: { codigo: 'FR-02', texto: 'O cliente autorizou o compartilhamento dos dados de Câmbio do Banco Delta.', quando: '2026-11-19T12:00:00.000Z', cor: 'verde', banco: 'Banco Delta', produto: 'Câmbio' }, situacao: 'Autorizado', coleta: null },
+            {
+              produto: 'Conta',
+              cor: 'verde',
+              motivo: { codigo: 'FR-28', texto: 'Buscamos as transações de Conta no Banco Delta e deu tudo certo. Os dados estão atualizados até 20/11/2026.', quando: '2026-11-20T10:00:00.000Z', cor: 'verde', banco: 'Banco Delta', produto: 'Conta' },
+              situacao: 'Em dia',
+              coleta: { ultimaColetaEm: '2026-11-20T10:00:00.000Z', dadosAte: '2026-11-20', deuCerto: true, falhasSeguidas: 0, proximaTentativa: null },
+            },
           ],
         },
       ],

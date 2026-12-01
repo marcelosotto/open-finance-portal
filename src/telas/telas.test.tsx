@@ -141,7 +141,27 @@ describe('T01 e T02 busca e resultado (história 3)', () => {
 
     expect(await screen.findByText('Dados que o cliente trouxe de outros bancos')).toBeInTheDocument();
     expect(screen.getByText('Dados que o cliente levou para outros bancos')).toBeInTheDocument();
-    expect(within(screen.getByRole('article', { name: 'Banco Alfa' })).getByText('O Banco Alfa pediu para esperarmos um pouco.')).toBeInTheDocument();
+    const alfa = within(screen.getByRole('article', { name: 'Banco Alfa' }));
+    expect(alfa.getByText('O Banco Alfa pediu para esperarmos um pouco.')).toBeInTheDocument();
+    const cartao = alfa.getByRole('row', { name: /^Cartão de crédito/ });
+    expect(within(cartao).getByText('20/11 às 10:15')).toBeInTheDocument();
+    expect(within(cartao).getByText('18/11/2026')).toBeInTheDocument();
+    expect(within(cartao).getByText('Falhou 3 vezes seguidas')).toBeInTheDocument();
+    expect(within(alfa.getByRole('row', { name: /^Conta/ })).getByText('Sem informação')).toBeInTheDocument();
+    // No verde, só a tabela: sem a frase longa nem o "Tudo certo" repetido; o produto só autorizado vai para uma linha.
+    const delta = within(screen.getByRole('article', { name: 'Banco Delta' }));
+    expect(within(delta.getByRole('row', { name: /^Conta/ })).getByText('Em dia')).toBeInTheDocument();
+    expect(delta.queryByText(/deu tudo certo/)).toBeNull();
+    expect(delta.queryByRole('row', { name: /^Câmbio/ })).toBeNull();
+    expect(delta.getByText('Também autorizados, ainda sem coleta: Câmbio.')).toBeInTheDocument();
+    expect(delta.getAllByText('Tudo certo')).toHaveLength(1);
+    const resumo = within(screen.getByLabelText('Resumo'));
+    expect(resumo.getByText('18/11/2026')).toBeInTheDocument();
+    expect(resumo.getByText('3')).toBeInTheDocument();
+    expect(resumo.getByText('trouxe de 2 · levou para 1')).toBeInTheDocument();
+    // Na seção "levou" não há coleta: a tabela só tem produto e situação.
+    const gama = within(screen.getByRole('article', { name: 'Banco Gama' }));
+    expect(gama.queryByText('Última coleta')).toBeNull();
     expect(screen.getByText(RESULTADO.oQueDizer.texto)).toBeInTheDocument();
     expect(screen.queryByText('Frase 12 da linha do tempo.')).toBeNull();
     await u.click(screen.getByRole('button', { name: 'Ver mais' }));

@@ -58,10 +58,22 @@ export interface Frase {
   produto: string;
 }
 
+/** O resumo das coletas do produto pelo Coletor; nulo quando o Coletor não busca o produto. */
+export interface ColetaDoProduto {
+  ultimaColetaEm: string;
+  dadosAte: string | null;
+  deuCerto: boolean;
+  falhasSeguidas: number;
+  proximaTentativa: string | null;
+}
+
 export interface ProdutoDoResultado {
   produto: string;
   cor: Cor;
   motivo: Frase | null;
+  /** A situação curta da tabela (catálogo de frases, "Situação curta"). */
+  situacao?: string;
+  coleta?: ColetaDoProduto | null;
 }
 
 export interface ResultadoDoCliente {
