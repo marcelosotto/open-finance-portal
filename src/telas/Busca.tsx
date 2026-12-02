@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
 import { pedir } from '../api/bff';
-import type { Cor, NovaBusca, Problema, ProdutoDoResultado, ResultadoDoCliente } from '../api/tipos';
-import { Copiar, ProblemaNaTela, Semaforo, Topo } from '../componentes/Basicos';
+import type { Cor, FluxoDoRecurso, NovaBusca, Problema, ProdutoDoResultado, RecursoDoProduto, RegistrosDoFluxo, ResultadoDoCliente } from '../api/tipos';
+import { Carregando, Copiar, PainelLateral, ProblemaNaTela, Semaforo, Topo } from '../componentes/Basicos';
 import { palavraGeral, semaforo } from '../logica/cores';
 import { dataCompleta, quandoComHora } from '../logica/datas';
+import { caminhoDosRegistros, desfechoDoFluxo, jsonFormatado, mostrando, problemaDoPayload } from '../logica/recursos';
 import { MENSAGENS, mascararDocumento, tipoDoDocumento, valido, type TipoDeCriterio } from '../logica/criterios';
 import type { PerfilDeTeste } from '../logica/perfis';
 
@@ -53,7 +54,7 @@ export function Busca({ perfil }: { perfil: PerfilDeTeste }) {
   };
 
   if (resultado) {
-    return <Resultado resultado={resultado} novaBusca={() => setResultado(null)} />;
+    return <Resultado perfil={perfil} resultado={resultado} novaBusca={() => setResultado(null)} />;
   }
 
   return (
@@ -186,7 +187,13 @@ function Situacao({ produto, coletavel }: { produto: ProdutoDoResultado; coletav
   return produto.cor === 'verde' ? <span className="em-dia">{palavra}</span> : <Semaforo cor={produto.cor} palavra={palavra} />;
 }
 
-function TabelaDoBanco({ produtos, comColeta }: { produtos: ProdutoDoResultado[]; comColeta: boolean }) {
+/** O produto aberto no painel lateral, com o banco dele. */
+interface ProdutoAberto {
+  banco: string;
+  produto: ProdutoDoResultado;
+}
+
+function TabelaDoBanco({ produtos, comColeta, abrir }: { produtos: ProdutoDoResultado[]; comColeta: boolean; abrir: (p: ProdutoDoResultado) => void }) {
   const colunas = comColeta ? 4 : 2;
   return (
     <table className="tabela tabela-do-banco">
@@ -202,7 +209,15 @@ function TabelaDoBanco({ produtos, comColeta }: { produtos: ProdutoDoResultado[]
         {produtos.flatMap((p) => {
           const linhas = [
             <tr key={p.produto} className={p.cor === 'verde' ? undefined : `com-problema cor-fundo-${p.cor}`}>
-              <td>{p.produto}</td>
+              <td>
+                {comColeta ? (
+                  <button type="button" className="link" aria-haspopup="dialog" onClick={() => abrir(p)}>
+                    {p.produto}
+                  </button>
+                ) : (
+                  p.produto
+                )}
+              </td>
               {comColeta && <td>{p.coleta ? quandoComHora(p.coleta.ultimaColetaEm) : '—'}</td>}
               {comColeta && <td>{p.coleta?.dadosAte ? dataCompleta(p.coleta.dadosAte) : '—'}</td>}
               <td>
@@ -228,8 +243,9 @@ function TabelaDoBanco({ produtos, comColeta }: { produtos: ProdutoDoResultado[]
  * T02 — Resultado do cliente (RN18 a RN25), com os estados "nada encontrado" e "parcial": o resumo em cartões e uma
  * tabela por banco, em que só o produto fora do verde ganha cor e a frase do motivo.
  */
-export function Resultado({ resultado, novaBusca }: { resultado: ResultadoDoCliente; novaBusca: () => void }) {
+export function Resultado({ perfil, resultado, novaBusca }: { perfil: PerfilDeTeste; resultado: ResultadoDoCliente; novaBusca: () => void }) {
   const [todas, setTodas] = useState(false);
+  const [aberto, setAberto] = useState<ProdutoAberto | null>(null);
   const linha = todas ? resultado.linhaDoTempo : resultado.linhaDoTempo.slice(0, 10);
   const vazio = resultado.secoes.length === 0;
 
@@ -263,7 +279,7 @@ export function Resultado({ resultado, novaBusca }: { resultado: ResultadoDoClie
                     <h3>
                       {b.banco} {selo ? <Semaforo cor={selo} /> : <Semaforo cor="cinza" palavra="Sem coleta" />}
                     </h3>
-                    <TabelaDoBanco produtos={[...avaliados, ...sem]} comColeta={trouxe} />
+                    <TabelaDoBanco produtos={[...avaliados, ...sem]} comColeta={trouxe} abrir={(produto) => setAberto({ banco: b.banco, produto })} />
                   </article>
                 );
               })}
@@ -296,6 +312,163 @@ export function Resultado({ resultado, novaBusca }: { resultado: ResultadoDoClie
           {vazio ? 'Buscar por outro dado' : 'Nova busca'}
         </button>
       </div>
+      {aberto && <DetalheDoProduto key={`${aberto.banco}-${aberto.produto.produto}`} perfil={perfil} buscaId={resultado.buscaId} aberto={aberto} fechar={() => setAberto(null)} />}
     </section>
+  );
+}
+
+type EstadoDoPayload =
+  | { tipo: 'sem-payload' }
+  | { tipo: 'carregando' }
+  | { tipo: 'pronto'; dados: RegistrosDoFluxo }
+  | { tipo: 'erro'; problema: Problema };
+
+/**
+ * O detalhe do produto, no painel lateral: os recursos que o Coletor coletou e os fluxos de cada um. Escolhido um
+ * fluxo, o painel mostra o payload Open Finance guardado da última coleta, como veio do banco.
+ */
+function DetalheDoProduto({ perfil, buscaId, aberto, fechar }: { perfil: PerfilDeTeste; buscaId: string; aberto: ProdutoAberto; fechar: () => void }) {
+  const [escolhido, setEscolhido] = useState<{ recurso: RecursoDoProduto; fluxo: FluxoDoRecurso } | null>(null);
+  const [payload, setPayload] = useState<EstadoDoPayload>({ tipo: 'carregando' });
+  const recursos = aberto.produto.recursos ?? [];
+  const titulo = `${aberto.produto.produto} no ${aberto.banco}`;
+
+  const abrirFluxo = async (recurso: RecursoDoProduto, fluxo: FluxoDoRecurso) => {
+    setEscolhido({ recurso, fluxo });
+    if (!fluxo.temPayload) {
+      setPayload({ tipo: 'sem-payload' });
+      return;
+    }
+    setPayload({ tipo: 'carregando' });
+    const resposta = await pedir<RegistrosDoFluxo>(perfil, caminhoDosRegistros(buscaId, fluxo.fluxoId));
+    setPayload(resposta.ok ? { tipo: 'pronto', dados: resposta.dados } : { tipo: 'erro', problema: problemaDoPayload(resposta.problema) });
+  };
+
+  return (
+    <PainelLateral titulo={titulo} role="dialog" fechar={fechar}>
+      <h2>{titulo}</h2>
+      {escolhido ? (
+        <>
+          <div className="acoes acoes-do-topo">
+            <button type="button" onClick={() => setEscolhido(null)}>
+              Voltar aos recursos
+            </button>
+          </div>
+          <Payload escolhido={escolhido} estado={payload} />
+        </>
+      ) : (
+        <>
+          <p className="explicacao">Escolha um fluxo para ver o dado que o banco mandou na última coleta.</p>
+          {recursos.length === 0 ? (
+            <p className="vazio">Ainda não há recurso coletado para este produto.</p>
+          ) : (
+            recursos.map((r) => <Recurso key={r.resourceId} recurso={r} abrir={(f) => void abrirFluxo(r, f)} />)
+          )}
+        </>
+      )}
+      <div className="acoes">
+        <button type="button" onClick={fechar}>
+          Fechar
+        </button>
+      </div>
+    </PainelLateral>
+  );
+}
+
+function Recurso({ recurso, abrir }: { recurso: RecursoDoProduto; abrir: (f: FluxoDoRecurso) => void }) {
+  return (
+    <section className="recurso" aria-label={`Recurso ${recurso.resourceId}`}>
+      <h3 className="codigo">{recurso.resourceId}</h3>
+      <dl className="ficha">
+        <dt>Tipo</dt>
+        <dd>{recurso.tipo ?? '—'}</dd>
+        <dt>Status</dt>
+        <dd>{recurso.status ?? '—'}</dd>
+      </dl>
+      {recurso.fluxos.length === 0 ? (
+        <p className="vazio">Nenhum fluxo de coleta para este recurso.</p>
+      ) : (
+        <table className="tabela">
+          <thead>
+            <tr>
+              <th>Fluxo</th>
+              <th>Última coleta</th>
+              <th>Resultado</th>
+              <th>Dados até</th>
+            </tr>
+          </thead>
+          <tbody>
+            {recurso.fluxos.map((f) => {
+              const desfecho = desfechoDoFluxo(f.deuCerto);
+              return (
+                <tr key={f.fluxoId}>
+                  <td>
+                    <button type="button" className="link" onClick={() => abrir(f)}>
+                      {f.nome}
+                    </button>
+                  </td>
+                  <td>{f.ultimaColetaEm ? quandoComHora(f.ultimaColetaEm) : '—'}</td>
+                  <td>
+                    <Semaforo cor={desfecho.cor} palavra={desfecho.palavra} />
+                  </td>
+                  <td>{f.dadosAte ? dataCompleta(f.dadosAte) : '—'}</td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      )}
+    </section>
+  );
+}
+
+function Payload({ escolhido, estado }: { escolhido: { recurso: RecursoDoProduto; fluxo: FluxoDoRecurso }; estado: EstadoDoPayload }) {
+  const { recurso, fluxo } = escolhido;
+  if (estado.tipo === 'sem-payload') {
+    return (
+      <>
+        <h3>{fluxo.nome}</h3>
+        <p className="vazio">Este fluxo não guarda payload.</p>
+      </>
+    );
+  }
+  if (estado.tipo === 'carregando') {
+    return <Carregando />;
+  }
+  if (estado.tipo === 'erro') {
+    return <ProblemaNaTela problema={estado.problema} />;
+  }
+  const dados = estado.dados;
+  const json = jsonFormatado(dados.registros.map((r) => r.registro));
+  return (
+    <>
+      <h3>Payload de {dados.nome}</h3>
+      <dl className="ficha" aria-label="Sobre o payload">
+        <dt>Fluxo</dt>
+        <dd>{dados.nome}</dd>
+        <dt>Recurso</dt>
+        <dd className="codigo">{dados.resourceId || recurso.resourceId}</dd>
+        <dt>Coletado em</dt>
+        <dd>{dados.coletadoEm ? quandoComHora(dados.coletadoEm) : '—'}</dd>
+      </dl>
+      <p className="nota">{mostrando(dados.mostrados, dados.total)}</p>
+      {dados.registros.length === 0 ? (
+        <p className="vazio">A última coleta não trouxe registros.</p>
+      ) : (
+        <>
+          <Copiar texto={json} rotulo="Copiar" />
+          {dados.registros.map((r, i) => (
+            <figure key={i} className="registro">
+              <figcaption>
+                Registro {i + 1} · página {r.pagina}
+              </figcaption>
+              <pre className="json" tabIndex={0} aria-label={`Registro ${i + 1}`}>
+                {jsonFormatado(r.registro)}
+              </pre>
+            </figure>
+          ))}
+        </>
+      )}
+    </>
   );
 }

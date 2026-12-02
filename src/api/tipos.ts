@@ -74,6 +74,40 @@ export interface ProdutoDoResultado {
   /** A situação curta da tabela (catálogo de frases, "Situação curta"). */
   situacao?: string;
   coleta?: ColetaDoProduto | null;
+  /** Os recursos coletados do produto, cada um com os fluxos dele; lista vazia se não houver (contrato T02). */
+  recursos?: RecursoDoProduto[];
+}
+
+/** Um fluxo de coleta do recurso; só os fluxos de lista guardam o payload (temPayload). */
+export interface FluxoDoRecurso {
+  fluxoId: string;
+  fluxo: string;
+  nome: string;
+  ultimaColetaEm: string | null;
+  /** Nulo se o fluxo nunca coletou. */
+  deuCerto: boolean | null;
+  dadosAte: string | null;
+  temPayload: boolean;
+}
+
+/** Um recurso do produto (o resourceId do Open Finance), com o tipo e o status do consentimento. */
+export interface RecursoDoProduto {
+  resourceId: string;
+  tipo: string | null;
+  status: string | null;
+  fluxos: FluxoDoRecurso[];
+}
+
+/** O payload guardado da última coleta de um fluxo (GET /v1/atendimento/buscas/{buscaId}/registros). */
+export interface RegistrosDoFluxo {
+  fluxoId: string;
+  resourceId: string;
+  fluxo: string;
+  nome: string;
+  coletadoEm: string | null;
+  total: number;
+  mostrados: number;
+  registros: { pagina: number; registro: unknown }[];
 }
 
 export interface ResultadoDoCliente {

@@ -112,21 +112,44 @@ export const RESULTADO = {
               motivo: { codigo: 'FR-12', texto: 'O Banco Alfa pediu para esperarmos um pouco.', quando: '2026-11-20T13:15:00.000Z', cor: 'amarelo', banco: 'Banco Alfa', produto: 'Cartão de crédito' },
               situacao: 'Falhou 3 vezes seguidas',
               coleta: { ultimaColetaEm: '2026-11-20T13:15:00.000Z', dadosAte: '2026-11-18', deuCerto: false, falhasSeguidas: 3, proximaTentativa: '2026-11-20T14:15:00.000Z' },
+              recursos: [
+                {
+                  resourceId: 'alfa-cartao-001',
+                  tipo: 'CREDIT_CARD_ACCOUNT',
+                  status: 'AVAILABLE',
+                  fluxos: [
+                    { fluxoId: 'org-alfa:cartao:alfa-cartao-001:faturas', fluxo: 'faturas', nome: 'Faturas', ultimaColetaEm: '2026-11-20T13:15:00.000Z', deuCerto: false, dadosAte: '2026-11-18', temPayload: true },
+                    { fluxoId: 'org-alfa:cartao:alfa-cartao-001:limites', fluxo: 'limites', nome: 'Limites', ultimaColetaEm: '2026-11-20T12:00:00.000Z', deuCerto: true, dadosAte: null, temPayload: false },
+                  ],
+                },
+                { resourceId: 'alfa-cartao-002', tipo: null, status: null, fluxos: [{ fluxoId: 'org-alfa:cartao:alfa-cartao-002:faturas', fluxo: 'faturas', nome: 'Faturas', ultimaColetaEm: null, deuCerto: null, dadosAte: null, temPayload: true }] },
+              ],
             },
-            { produto: 'Conta', cor: 'cinza', motivo: null, situacao: 'Sem informação', coleta: null },
+            { produto: 'Conta', cor: 'cinza', motivo: null, situacao: 'Sem informação', coleta: null, recursos: [] },
           ],
         },
         {
           banco: 'Banco Delta',
           cor: 'verde',
           produtos: [
-            { produto: 'Câmbio', cor: 'verde', motivo: { codigo: 'FR-02', texto: 'O cliente autorizou o compartilhamento dos dados de Câmbio do Banco Delta.', quando: '2026-11-19T12:00:00.000Z', cor: 'verde', banco: 'Banco Delta', produto: 'Câmbio' }, situacao: 'Sem coleta', coleta: null },
+            { produto: 'Câmbio', cor: 'verde', motivo: { codigo: 'FR-02', texto: 'O cliente autorizou o compartilhamento dos dados de Câmbio do Banco Delta.', quando: '2026-11-19T12:00:00.000Z', cor: 'verde', banco: 'Banco Delta', produto: 'Câmbio' }, situacao: 'Sem coleta', coleta: null, recursos: [] },
             {
               produto: 'Conta',
               cor: 'verde',
               motivo: { codigo: 'FR-28', texto: 'Buscamos as transações de Conta no Banco Delta e deu tudo certo. Os dados estão atualizados até 20/11/2026.', quando: '2026-11-20T10:00:00.000Z', cor: 'verde', banco: 'Banco Delta', produto: 'Conta' },
               situacao: 'Em dia',
               coleta: { ultimaColetaEm: '2026-11-20T10:00:00.000Z', dadosAte: '2026-11-20', deuCerto: true, falhasSeguidas: 0, proximaTentativa: null },
+              recursos: [
+                {
+                  resourceId: 'delta-conta-001',
+                  tipo: 'CONTA_DEPOSITO_A_VISTA',
+                  status: 'AVAILABLE',
+                  fluxos: [
+                    { fluxoId: 'org-delta:conta:delta-conta-001:transacoes', fluxo: 'transacoes', nome: 'Transações', ultimaColetaEm: '2026-11-20T10:00:00.000Z', deuCerto: true, dadosAte: '2026-11-20', temPayload: true },
+                    { fluxoId: 'org-delta:conta:delta-conta-001:saldos', fluxo: 'saldos', nome: 'Saldos', ultimaColetaEm: '2026-11-20T10:00:00.000Z', deuCerto: true, dadosAte: null, temPayload: false },
+                  ],
+                },
+              ],
             },
           ],
         },
@@ -134,12 +157,12 @@ export const RESULTADO = {
           banco: 'Banco Épsilon',
           cor: 'verde',
           produtos: [
-            { produto: 'Investimentos', cor: 'verde', motivo: { codigo: 'FR-02', texto: 'O cliente autorizou o compartilhamento dos dados de Investimentos do Banco Épsilon.', quando: '2026-11-19T12:00:00.000Z', cor: 'verde', banco: 'Banco Épsilon', produto: 'Investimentos' }, situacao: 'Sem coleta', coleta: null },
+            { produto: 'Investimentos', cor: 'verde', motivo: { codigo: 'FR-02', texto: 'O cliente autorizou o compartilhamento dos dados de Investimentos do Banco Épsilon.', quando: '2026-11-19T12:00:00.000Z', cor: 'verde', banco: 'Banco Épsilon', produto: 'Investimentos' }, situacao: 'Sem coleta', coleta: null, recursos: [] },
           ],
         },
       ],
     },
-    { direcao: 'levou', bancos: [{ banco: 'Banco Gama', cor: 'verde', produtos: [{ produto: 'Conta', cor: 'verde', motivo: null }] }] },
+    { direcao: 'levou', bancos: [{ banco: 'Banco Gama', cor: 'verde', produtos: [{ produto: 'Conta', cor: 'verde', motivo: null, recursos: [] }] }] },
   ],
   linhaDoTempo: Array.from({ length: 12 }, (_, i) => ({
     codigo: 'FR-11',
@@ -153,4 +176,19 @@ export const RESULTADO = {
   oQueDizer: { codigo: 'OD-02', texto: 'O Banco Alfa está recebendo muitos pedidos e pediu um tempo.' },
   versaoDoCatalogo: '2026.11-rascunho',
   avisos: [],
+};
+
+/** O payload guardado da última coleta das faturas do cartão do Banco Alfa (registros fictícios). */
+export const REGISTROS_DAS_FATURAS = {
+  fluxoId: 'org-alfa:cartao:alfa-cartao-001:faturas',
+  resourceId: 'alfa-cartao-001',
+  fluxo: 'faturas',
+  nome: 'Faturas',
+  coletadoEm: '2026-11-20T13:15:00.000Z',
+  total: 3,
+  mostrados: 2,
+  registros: [
+    { pagina: 1, registro: { billId: 'fatura-alfa-01', dueDate: '2026-11-10', billTotalAmount: { amount: '1234.56', currency: 'BRL' } } },
+    { pagina: 1, registro: { billId: 'fatura-alfa-02', dueDate: '2026-10-10', billTotalAmount: { amount: '987.00', currency: 'BRL' } } },
+  ],
 };
