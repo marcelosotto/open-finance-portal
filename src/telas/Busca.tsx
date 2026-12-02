@@ -1,8 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { pedir } from '../api/bff';
-import type { NovaBusca, Problema, ResultadoDoCliente } from '../api/tipos';
+import type { Cor, NovaBusca, Problema, ProdutoDoResultado, ResultadoDoCliente } from '../api/tipos';
 import { Copiar, ProblemaNaTela, Semaforo, Topo } from '../componentes/Basicos';
-import { palavraGeral } from '../logica/cores';
+import { palavraGeral, semaforo } from '../logica/cores';
+import { dataCompleta, quandoComHora } from '../logica/datas';
 import { MENSAGENS, mascararDocumento, tipoDoDocumento, valido, type TipoDeCriterio } from '../logica/criterios';
 import type { PerfilDeTeste } from '../logica/perfis';
 
@@ -123,7 +124,110 @@ export function Busca({ perfil }: { perfil: PerfilDeTeste }) {
 
 const SECOES = { trouxe: 'Dados que o cliente trouxe de outros bancos', levou: 'Dados que o cliente levou para outros bancos' } as const;
 
-/** T02 — Resultado do cliente (RN18 a RN25), com os estados "nada encontrado" e "parcial". */
+/** O produto verde só autorizado, que o Coletor não busca: fica no fim da tabela, em cinza, e não conta no selo do banco (T02). */
+function semColeta(p: ProdutoDoResultado): boolean {
+  return p.cor === 'verde' && !p.coleta && p.motivo?.codigo === 'FR-02';
+}
+
+const ORDEM_DAS_CORES: Cor[] = ['cinza', 'verde', 'amarelo', 'vermelho'];
+
+/** O selo do banco pela pior cor dos produtos avaliados; sem nenhum, nulo. */
+function corDoSelo(produtos: ProdutoDoResultado[]): Cor | null {
+  return produtos.reduce<Cor | null>((pior, p) => (pior === null || ORDEM_DAS_CORES.indexOf(p.cor) > ORDEM_DAS_CORES.indexOf(pior) ? p.cor : pior), null);
+}
+
+/** A menor data "Dados até" entre os produtos coletados: até ali, todos os dados chegaram. */
+function dadosAteGeral(resultado: ResultadoDoCliente): string | null {
+  const datas = resultado.secoes
+    .flatMap((s) => s.bancos.flatMap((b) => b.produtos))
+    .map((p) => p.coleta?.dadosAte)
+    .filter((d): d is string => !!d)
+    .sort();
+  return datas[0] ?? null;
+}
+
+function Resumo({ resultado }: { resultado: ResultadoDoCliente }) {
+  const trouxe = resultado.secoes.find((s) => s.direcao === 'trouxe')?.bancos.length ?? 0;
+  const levou = resultado.secoes.find((s) => s.direcao === 'levou')?.bancos.length ?? 0;
+  const dadosAte = dadosAteGeral(resultado);
+  return (
+    <div className="cartoes" aria-label="Resumo">
+      <div className="cartao">
+        <h2>Situação geral</h2>
+        <p className="numero-texto">
+          <Semaforo cor={resultado.corGeral} palavra={palavraGeral(resultado.corGeral, resultado.informacaoFaltando)} />
+        </p>
+      </div>
+      <div className="cartao">
+        <h2>Bancos</h2>
+        <p className="numero-texto">{trouxe + levou}</p>
+        <p className="nota">
+          {[trouxe > 0 && `trouxe de ${trouxe}`, levou > 0 && `levou para ${levou}`].filter(Boolean).join(' · ')}
+        </p>
+      </div>
+      <div className="cartao">
+        <h2>Dados atualizados até</h2>
+        <p className="numero-texto">{dadosAte ? dataCompleta(dadosAte) : '—'}</p>
+        {!dadosAte && <p className="nota">Ainda sem coleta com data</p>}
+      </div>
+    </div>
+  );
+}
+
+/**
+ * A situação curta: no verde, só a palavra; sem coleta, a palavra em cinza; fora disso, o ícone e a cor (o semáforo nunca
+ * depende só da cor).
+ */
+function Situacao({ produto, coletavel }: { produto: ProdutoDoResultado; coletavel: boolean }) {
+  if (coletavel && semColeta(produto)) {
+    return <span className="sem-coleta">{produto.situacao ?? 'Sem coleta'}</span>;
+  }
+  const palavra = produto.situacao ?? semaforo(produto.cor).palavra;
+  return produto.cor === 'verde' ? <span className="em-dia">{palavra}</span> : <Semaforo cor={produto.cor} palavra={palavra} />;
+}
+
+function TabelaDoBanco({ produtos, comColeta }: { produtos: ProdutoDoResultado[]; comColeta: boolean }) {
+  const colunas = comColeta ? 4 : 2;
+  return (
+    <table className="tabela tabela-do-banco">
+      <thead>
+        <tr>
+          <th>Produto</th>
+          {comColeta && <th>Última coleta</th>}
+          {comColeta && <th>Dados até</th>}
+          <th>Situação</th>
+        </tr>
+      </thead>
+      <tbody>
+        {produtos.flatMap((p) => {
+          const linhas = [
+            <tr key={p.produto} className={p.cor === 'verde' ? undefined : `com-problema cor-fundo-${p.cor}`}>
+              <td>{p.produto}</td>
+              {comColeta && <td>{p.coleta ? quandoComHora(p.coleta.ultimaColetaEm) : '—'}</td>}
+              {comColeta && <td>{p.coleta?.dadosAte ? dataCompleta(p.coleta.dadosAte) : '—'}</td>}
+              <td>
+                <Situacao produto={p} coletavel={comColeta} />
+              </td>
+            </tr>,
+          ];
+          if (p.cor !== 'verde' && p.motivo) {
+            linhas.push(
+              <tr key={`${p.produto}-motivo`} className={`frase-do-problema cor-fundo-${p.cor}`}>
+                <td colSpan={colunas}>{p.motivo.texto}</td>
+              </tr>,
+            );
+          }
+          return linhas;
+        })}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * T02 — Resultado do cliente (RN18 a RN25), com os estados "nada encontrado" e "parcial": o resumo em cartões e uma
+ * tabela por banco, em que só o produto fora do verde ganha cor e a frase do motivo.
+ */
 export function Resultado({ resultado, novaBusca }: { resultado: ResultadoDoCliente; novaBusca: () => void }) {
   const [todas, setTodas] = useState(false);
   const linha = todas ? resultado.linhaDoTempo : resultado.linhaDoTempo.slice(0, 10);
@@ -144,26 +248,25 @@ export function Resultado({ resultado, novaBusca }: { resultado: ResultadoDoClie
         <p className="vazio">Não encontramos nada do Open Finance para este cliente nos últimos 30 dias.</p>
       ) : (
         <>
-          <p className="geral">
-            Situação geral: <Semaforo cor={resultado.corGeral} palavra={palavraGeral(resultado.corGeral, resultado.informacaoFaltando)} />
-          </p>
+          <Resumo resultado={resultado} />
           {resultado.secoes.map((s) => (
             <div key={s.direcao} className="secao">
               <h2>{SECOES[s.direcao]}</h2>
-              {s.bancos.map((b) => (
-                <article key={b.banco} className="banco" aria-label={b.banco}>
-                  <h3>
-                    {b.banco} <Semaforo cor={b.cor} />
-                  </h3>
-                  <ul>
-                    {b.produtos.map((p) => (
-                      <li key={p.produto}>
-                        <Semaforo cor={p.cor} /> <strong>{p.produto}</strong> {p.motivo?.texto ?? ''}
-                      </li>
-                    ))}
-                  </ul>
-                </article>
-              ))}
+              {s.bancos.map((b) => {
+                const trouxe = s.direcao === 'trouxe';
+                // Os coletados primeiro, depois os sem coleta; o selo avalia só os coletados.
+                const sem = trouxe ? b.produtos.filter(semColeta) : [];
+                const avaliados = b.produtos.filter((p) => !sem.includes(p));
+                const selo = trouxe ? corDoSelo(avaliados) : b.cor;
+                return (
+                  <article key={b.banco} className={`banco borda-${selo ?? 'cinza'}`} aria-label={b.banco}>
+                    <h3>
+                      {b.banco} {selo ? <Semaforo cor={selo} /> : <Semaforo cor="cinza" palavra="Sem coleta" />}
+                    </h3>
+                    <TabelaDoBanco produtos={[...avaliados, ...sem]} comColeta={trouxe} />
+                  </article>
+                );
+              })}
             </div>
           ))}
         </>

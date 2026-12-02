@@ -12,7 +12,7 @@ o que o Coletor coleta de cada consentimento, quando coletou e quando coleta de 
 ## T30 — Coletor › Saúde
 - No topo, à direita: "atualizado às HH:MM:SS · a cada 30 s".
 - Faixa de frase única, na cor da pior situação: "1.240 fluxos ativos: 1.198 em dia, 42 atrasados. O mais atrasado
-  está há 12 min, no HML-Sicoob." e o motivo, quando houver (transmissora parada, taxa de erro ou o motivo da saúde).
+  está há 12 min, no Banco Alfa." e o motivo, quando houver (transmissora parada, taxa de erro ou o motivo da saúde).
 - Quatro cartões: Em dia (ativos − vencidos), Atrasados (vencidos), Coletas na última hora ("X deram certo · Y com
   erro": ok = round(coletas × (1 − taxa de erro))) e Lista de consentimentos ("relida há N min", "N novos"; em falha,
   vermelho).

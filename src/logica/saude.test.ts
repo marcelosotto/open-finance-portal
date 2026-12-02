@@ -62,20 +62,20 @@ describe('saúde por transmissora (T30)', () => {
 
   it('junta a saúde e o resumo pelo organisationId', () => {
     const saude: TransmissoraNaSaude[] = [
-      { nome: 'HML-Sicoob', organisationId: 'a', cor: 'amarelo', vencidos: 1, atrasoMinutos: 3, coletasUltimaHora: 311, taxaDeErro: 0.0032 },
+      { nome: 'Banco Alfa', organisationId: 'a', cor: 'amarelo', vencidos: 1, atrasoMinutos: 3, coletasUltimaHora: 311, taxaDeErro: 0.0032 },
       { nome: 'Banco Sem Id', vencidos: 2 },
       { nome: 'Banco Parado', organisationId: 'b', cor: 'vermelho', atrasoMinutos: 90 },
     ];
     const linhas = linhasPorTransmissora(
       saude,
       resumo([
-        { ...contagem, organisationId: 'a', nome: 'Sicoob', ativos: 100, vencidos: 8, atrasoMinutos: 5, ultimaColetaEm: '2026-11-30T12:59:00.000Z' },
+        { ...contagem, organisationId: 'a', nome: 'Banco Alfa', ativos: 100, vencidos: 8, atrasoMinutos: 5, ultimaColetaEm: '2026-11-30T12:59:00.000Z' },
         { ...contagem, organisationId: 'b', nome: 'Parado', ativos: 4, vencidos: 4, atrasoMinutos: null },
         { ...contagem, organisationId: 'c', nome: 'Só no resumo', ativos: 2, vencidos: 0 },
       ]),
     );
     expect(linhas.map((l) => [l.nome, l.ativos, l.emDia, l.vencidos, l.atrasoMinutos, l.situacao])).toEqual([
-      ['HML-Sicoob', 100, 92, 8, 5, 'atencao'],
+      ['Banco Alfa', 100, 92, 8, 5, 'atencao'],
       ['Banco Sem Id', null, null, 2, 0, 'atencao'],
       ['Banco Parado', 4, 0, 4, 90, 'parado'],
       ['Só no resumo', 2, 2, 0, 0, 'em_dia'],
@@ -113,21 +113,21 @@ describe('frase do topo da T30', () => {
 
   it('com atraso, o mais atrasado e a taxa de erro', () => {
     const linhas = [
-      linha({ nome: 'HML-Itaú', vencidos: 2, atrasoMinutos: 4, cor: 'amarelo', taxaDeErro: 0.02, situacao: 'atencao' }),
-      linha({ nome: 'HML-Sicoob', vencidos: 40, atrasoMinutos: 12, cor: 'amarelo', taxaDeErro: 0.079, situacao: 'atencao' }),
-      linha({ nome: 'HML-Bradesco', vencidos: 0, atrasoMinutos: 30 }),
+      linha({ nome: 'Banco Beta', vencidos: 2, atrasoMinutos: 4, cor: 'amarelo', taxaDeErro: 0.02, situacao: 'atencao' }),
+      linha({ nome: 'Banco Alfa', vencidos: 40, atrasoMinutos: 12, cor: 'amarelo', taxaDeErro: 0.079, situacao: 'atencao' }),
+      linha({ nome: 'Banco Delta', vencidos: 0, atrasoMinutos: 30 }),
     ];
     expect(fraseDoTopo({ semaforo: 'amarelo', motivo: 'Atraso alto' }, linhas, numeros)).toEqual({
       cor: 'amarelo',
-      texto: '1.240 fluxos ativos: 1.198 em dia, 42 atrasados. O mais atrasado está há 12 min, no HML-Sicoob. Taxa de erro de 7,9% no HML-Sicoob.',
+      texto: '1.240 fluxos ativos: 1.198 em dia, 42 atrasados. O mais atrasado está há 12 min, no Banco Alfa. Taxa de erro de 7,9% no Banco Alfa.',
     });
   });
 
   it('transmissora parada fica vermelha', () => {
-    const linhas = [linha({ nome: 'HML-Sicoob', ativos: 4, emDia: 0, vencidos: 4, atrasoMinutos: 90, situacao: 'parado' }), linha({ nome: 'HML-Inter', ativos: 2, emDia: 0, vencidos: 2, situacao: 'parado' })];
+    const linhas = [linha({ nome: 'Banco Alfa', ativos: 4, emDia: 0, vencidos: 4, atrasoMinutos: 90, situacao: 'parado' }), linha({ nome: 'Banco Gama', ativos: 2, emDia: 0, vencidos: 2, situacao: 'parado' })];
     const frase = fraseDoTopo({ semaforo: 'verde' }, linhas, { ...numeros, ativos: 6, emDia: 0, atrasados: 6 });
     expect(frase.cor).toBe('vermelho');
-    expect(frase.texto).toBe('6 fluxos ativos: 0 em dia, 6 atrasados. O mais atrasado está há 1 h 30 min, no HML-Sicoob. Parado: HML-Sicoob, HML-Inter.');
+    expect(frase.texto).toBe('6 fluxos ativos: 0 em dia, 6 atrasados. O mais atrasado está há 1 h 30 min, no Banco Alfa. Parado: Banco Alfa, Banco Gama.');
   });
 
   it('tudo em dia', () => {
