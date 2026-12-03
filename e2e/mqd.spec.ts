@@ -22,6 +22,21 @@ test('Engenharia vê as outras instituições e o detalhe de um erro do MQD @col
   await expect(painel.getByText('Schema oficial').or(painel.getByText('Regra de negócio')).first()).toBeVisible();
 });
 
+test('Engenharia desce do banco com a pior nota até a resposta mascarada @coletor', async ({ page }) => {
+  await page.goto('/');
+  await page.getByLabel('Perfil de teste').selectOption('engenharia');
+  await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('button', { name: 'Outras instituições' }).click();
+  await page.getByRole('table', { name: 'Instituições' }).getByRole('button', { name: /^Investigar / }).first().click();
+  await expect(page.getByRole('status', { name: 'Por que esta nota' })).toBeVisible();
+  await expect(page.getByRole('navigation', { name: 'Trilha' })).toContainText('Outras instituições');
+  await page.getByRole('table', { name: 'Erros que derrubam a nota' }).getByRole('button', { name: /^Investigar / }).first().click();
+  await expect(page.getByText('A regra quebrada')).toBeVisible();
+  await page.getByRole('button', { name: /^Ver a resposta / }).first().click();
+  await expect(page.getByRole('region', { name: 'A resposta mascarada' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('status', { name: 'Por que esta nota' })).toBeVisible();
+});
+
 test('Atendimento não vê o menu MQD', async ({ page }) => {
   await page.goto('/');
   await page.getByLabel('Perfil de teste').selectOption('atendimento');

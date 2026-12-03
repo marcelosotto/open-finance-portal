@@ -185,3 +185,13 @@ button.alternar[aria-pressed='true'] { border-color: var(--primaria); color: var
 .registro { margin: 8px 0 0; display: grid; gap: 4px; min-width: 0; }
 .registro figcaption { font-size: 13px; color: var(--suave); }
 .json { margin: 0; padding: 10px 12px; max-height: 360px; overflow: auto; background: var(--cinza-f); border: 1px solid var(--borda); border-radius: 4px; font-family: ui-monospace, monospace; font-size: 13px; line-height: 1.45; white-space: pre; }
+.trilha { margin: 0 0 8px; font-size: 14px; color: var(--suave); }
+.trilha .link { background: none; border: 0; padding: 0; color: var(--primaria); text-decoration: underline; cursor: pointer; font: inherit; }
+.como-ler { margin: 12px 0; } .como-ler summary { cursor: pointer; font-weight: 600; }
+.bloco .numero { font-size: 22px; }
+.barra { display: inline-block; height: 8px; max-width: 80px; background: var(--primaria); border-radius: 2px; vertical-align: middle; }
+.tabela tr.marcada td { background: var(--amarelo-f); }
+pre.corpo { max-height: 360px; overflow: auto; background: var(--painel); border: 1px solid var(--borda); padding: 10px; font-size: 12px; }
+a.botao { display: inline-block; padding: 6px 12px; border: 1px solid var(--borda); border-radius: 4px; color: inherit; text-decoration: none; background: var(--painel); }
+.tabela td { overflow-wrap: anywhere; }
+.tabela td button { white-space: nowrap; overflow-wrap: normal; }

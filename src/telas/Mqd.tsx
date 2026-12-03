@@ -28,6 +28,8 @@ import {
 import { MOTIVO_PADRAO, motivoParaEnviar } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
 import { Recusa } from './Simulador';
+import { ComoLer, ZoomDaInstituicao } from './ZoomDaInstituicao';
+import { nivelDoZoom, parametrosDoZoom, type NivelDoZoom } from '../logica/zoom';
 
 interface FamiliaDaPrevia {
   family: string;
@@ -243,7 +245,7 @@ function Previa({ previa, mes }: { previa: PreviaIqd; mes: string }) {
 }
 
 /** A tabela da conformidade (T11) e das outras instituições (T12). */
-function TabelaDeConformidade({ itens, rotulo, primeira }: { itens: LinhaDeConformidade[]; rotulo: string; primeira: 'periodo' | 'instituicao' }) {
+function TabelaDeConformidade({ itens, rotulo, primeira, investigar }: { itens: LinhaDeConformidade[]; rotulo: string; primeira: 'periodo' | 'instituicao'; investigar?: (l: LinhaDeConformidade) => void }) {
   return (
     <table className="tabela" aria-label={rotulo}>
       <thead>
@@ -254,6 +256,7 @@ function TabelaDeConformidade({ itens, rotulo, primeira }: { itens: LinhaDeConfo
           <th>Cobertura</th>
           <th>Conformidade ampliada</th>
           <th>Situação</th>
+          {investigar && <th>Ações</th>}
         </tr>
       </thead>
       <tbody>
@@ -270,6 +273,13 @@ function TabelaDeConformidade({ itens, rotulo, primeira }: { itens: LinhaDeConfo
               <Semaforo cor={corDoMqd(l.semaforo)} />
               {l.amostraInsuficiente && <span className="explicacao"> · amostra insuficiente</span>}
             </td>
+            {investigar && (
+              <td>
+                <button type="button" aria-label={`Investigar ${contraparte(l)}`} onClick={() => investigar(l)}>
+                  Investigar
+                </button>
+              </td>
+            )}
           </tr>
         ))}
       </tbody>
@@ -319,10 +329,21 @@ export function ConformidadeDoMqd({ perfil }: { perfil: PerfilDeTeste }) {
   );
 }
 
-/** T12 — Outras instituições: a qualidade de cada transmissora no papel CLIENT, no mês. */
-export function OutrasInstituicoes({ perfil }: { perfil: PerfilDeTeste }) {
-  const [mes, setMes] = useState(mesCorrente());
-  const { estado, recarregar } = useBff<Lista<LinhaDeConformidade>>(perfil, consulta('/v1/mqd/instituicoes', { mes }));
+/**
+ * T12 — Outras instituições: a qualidade de cada transmissora no papel CLIENT, no mês. "Investigar" abre o zoom do banco
+ * (spec 011), com o mês e o banco no endereço para mandar o link a alguém.
+ */
+export function OutrasInstituicoes({ perfil, parametros = {}, abrir }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; abrir?: (parametros: Record<string, string>) => void }) {
+  const [local, setLocal] = useState<Record<string, string>>(parametros);
+  const atuais = abrir ? parametros : local;
+  const nivel = nivelDoZoom(atuais, mesCorrente());
+  const ir = (novo: NivelDoZoom) => (abrir ?? setLocal)(parametrosDoZoom(novo));
+  const mes = nivel.mes;
+  const setMes = (novo: string) => ir({ mes: novo });
+  const { estado, recarregar } = useBff<Lista<LinhaDeConformidade>>(perfil, nivel.banco ? null : consulta('/v1/mqd/instituicoes', { mes }));
+  if (nivel.banco) {
+    return <ZoomDaInstituicao perfil={perfil} nivel={nivel} ir={ir} />;
+  }
   return (
     <section>
       <Topo
@@ -338,7 +359,15 @@ export function OutrasInstituicoes({ perfil }: { perfil: PerfilDeTeste }) {
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
       {estado.tipo === 'pronto' && estado.dados.itens.length === 0 && <p className="vazio">Nenhuma transmissora com respostas validadas neste mês.</p>}
-      {estado.tipo === 'pronto' && estado.dados.itens.length > 0 && <TabelaDeConformidade itens={estado.dados.itens} rotulo="Instituições" primeira="instituicao" />}
+      <ComoLer />
+      {estado.tipo === 'pronto' && estado.dados.itens.length > 0 && (
+        <TabelaDeConformidade
+          itens={[...estado.dados.itens].sort((x, y) => (x.ic ?? 2) - (y.ic ?? 2))}
+          rotulo="Instituições"
+          primeira="instituicao"
+          investigar={(l) => l.contraparte && ir({ mes, banco: l.contraparte })}
+        />
+      )}
     </section>
   );
 }

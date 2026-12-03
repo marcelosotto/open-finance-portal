@@ -43,6 +43,21 @@ export function App() {
     void carregarEu();
   }, [carregarEu]);
 
+  // Voltar e avançar do navegador, e um link colado com #T12?mes=…&banco=…: a tela segue o endereço.
+  useEffect(() => {
+    const seguir = () => {
+      if (!eu) {
+        return;
+      }
+      const endereco = lerEndereco(window.location.hash);
+      const codigo = telaInicial(window.location.hash, eu.menus);
+      setTela(codigo);
+      setParametros(codigo === endereco.codigo ? endereco.parametros : {});
+    };
+    window.addEventListener('hashchange', seguir);
+    return () => window.removeEventListener('hashchange', seguir);
+  }, [eu]);
+
   const abrir = (codigo: string, novos: Record<string, string> = {}) => {
     window.location.hash = enderecoDaTela(codigo, novos);
     setTela(codigo);
@@ -88,7 +103,7 @@ function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; param
     case 'T11':
       return <ConformidadeDoMqd perfil={perfil} />;
     case 'T12':
-      return <OutrasInstituicoes perfil={perfil} />;
+      return <OutrasInstituicoes perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T12', novos)} />;
     case 'T13':
       return <ErrosDoMqd perfil={perfil} />;
     case 'T14':

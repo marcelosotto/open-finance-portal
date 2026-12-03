@@ -20,6 +20,8 @@ A `009-agenda-da-coleta` traz a Saúde do Coletor (T30) em frase, cartões e sit
 Agenda da coleta (T34), com a próxima coleta de cada fluxo.
 A `010-telas-do-mqd` desenha o menu MQD (T10 a T16) sobre o Validador MQD de verdade: prévia do IQD, conformidade,
 outras instituições, erros com a evidência, alertas com reconhecimento, retorno oficial e reprocessamento.
+A `011-zoom-da-instituicao` abre cada banco da T12: a nota explicada, onde cai, desde quando, o erro e a resposta
+mascarada, com a trilha e os filtros no endereço.
 
 ## Como rodar
 - Portões (tipos, testes de componente com cobertura e build), num contêiner do Node:
