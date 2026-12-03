@@ -30,6 +30,8 @@ import type { PerfilDeTeste } from '../logica/perfis';
 import { Recusa } from './Simulador';
 import { ComoLer, ZoomDaInstituicao } from './ZoomDaInstituicao';
 import { nivelDoZoom, parametrosDoZoom, type NivelDoZoom } from '../logica/zoom';
+import { periodoGuardado, useSeletorDePeriodo } from '../componentes/SeletorDePeriodo';
+import { fraseDoPeriodo, lerPeriodo, parametrosDoPeriodo, resolucao, resolucoesPossiveis, rotuloDoPonto, type Granularidade, type Periodo } from '../logica/periodo';
 
 interface FamiliaDaPrevia {
   family: string;
@@ -245,12 +247,12 @@ function Previa({ previa, mes }: { previa: PreviaIqd; mes: string }) {
 }
 
 /** A tabela da conformidade (T11) e das outras instituições (T12). */
-function TabelaDeConformidade({ itens, rotulo, primeira, investigar }: { itens: LinhaDeConformidade[]; rotulo: string; primeira: 'periodo' | 'instituicao'; investigar?: (l: LinhaDeConformidade) => void }) {
+function TabelaDeConformidade({ itens, rotulo, primeira, investigar, granularidade = 'hora' }: { itens: LinhaDeConformidade[]; rotulo: string; primeira: 'periodo' | 'instituicao'; investigar?: (l: LinhaDeConformidade) => void; granularidade?: Granularidade }) {
   return (
     <table className="tabela" aria-label={rotulo}>
       <thead>
         <tr>
-          <th>{primeira === 'periodo' ? 'Período (UTC)' : 'Transmissora'}</th>
+          <th>{primeira === 'periodo' ? (granularidade === 'dia' ? 'Dia (UTC)' : granularidade === 'hora' ? 'Hora' : 'Minuto') : 'Transmissora'}</th>
           <th>Validadas</th>
           <th>IC</th>
           <th>Cobertura</th>
@@ -262,7 +264,7 @@ function TabelaDeConformidade({ itens, rotulo, primeira, investigar }: { itens: 
       <tbody>
         {itens.map((l) => (
           <tr key={`${l.periodo}|${l.contraparte ?? ''}|${l.family ?? ''}|${l.endpoint ?? ''}`}>
-            <td>{primeira === 'periodo' ? l.periodo.slice(0, l.periodo.endsWith('T00:00:00.000Z') ? 10 : 16).replace('T', ' ') : contraparte(l)}</td>
+            <td>{primeira === 'periodo' ? rotuloDoPonto(l.periodo, granularidade) : contraparte(l)}</td>
             <td>
               {milhar(l.validadas ?? 0)} de {milhar(l.recebidas ?? 0)}
             </td>
@@ -287,13 +289,33 @@ function TabelaDeConformidade({ itens, rotulo, primeira, investigar }: { itens: 
   );
 }
 
-/** T11 — Conformidade por endpoint: IC, cobertura e semáforo por dia ou por hora. */
-export function ConformidadeDoMqd({ perfil }: { perfil: PerfilDeTeste }) {
-  const [filtros, setFiltros] = useState({ role: 'SERVER', familia: '', granularidade: 'dia' });
-  const { estado, recarregar } = useBff<Lista<LinhaDeConformidade>>(perfil, consulta('/v1/mqd/conformidade', filtros));
+/** Os parâmetros da tela no endereço (com `abrir`) ou só na tela (nos testes de componente, sem `abrir`). */
+function useParametros(parametros: Record<string, string>, abrir?: (parametros: Record<string, string>) => void): [Record<string, string>, (novos: Record<string, string>) => void] {
+  const [local, setLocal] = useState<Record<string, string>>(parametros);
+  return abrir ? [parametros, abrir] : [local, setLocal];
+}
+
+/** A resolução da série: a escolhida, se cabe na janela, ou a automática. */
+function useResolucao(de: string, ate: string): [Granularidade, Granularidade[], (g: Granularidade | null) => void, Granularidade | null] {
+  const [escolhida, setEscolhida] = useState<Granularidade | null>(null);
+  const possiveis = resolucoesPossiveis(de, ate);
+  return [escolhida && possiveis.includes(escolhida) ? escolhida : resolucao(de, ate), possiveis, setEscolhida, escolhida];
+}
+
+const NOMES_DA_RESOLUCAO: Record<Granularidade, string> = { minuto: 'Minuto', hora: 'Hora', dia: 'Dia' };
+
+/** T11 — Conformidade por endpoint: IC, cobertura e semáforo ao longo do período, por minuto, hora ou dia. */
+export function ConformidadeDoMqd({ perfil, parametros = {}, abrir }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; abrir?: (parametros: Record<string, string>) => void }) {
+  const [atuais, ir] = useParametros(parametros, abrir);
+  const periodo = lerPeriodo(atuais) ?? periodoGuardado();
+  const { de, ate, manter, seletor } = useSeletorDePeriodo(periodo, (p) => ir(parametrosDoPeriodo(p)));
+  const [filtros, setFiltros] = useState({ role: 'SERVER', familia: '' });
+  const [granularidade, possiveis, setGranularidade, escolhida] = useResolucao(de, ate);
+  const { estado, recarregar } = useBff<Lista<LinhaDeConformidade>>(perfil, consulta('/v1/mqd/conformidade', { ...filtros, de, ate, granularidade }), undefined, manter);
   return (
     <section>
-      <Topo titulo="MQD › Conformidade por endpoint" explicacao="Quantas respostas o Validador MQD validou e quantas passaram no schema oficial (IC), por dia ou por hora." />
+      <Topo titulo="MQD › Conformidade por endpoint" explicacao="Quantas respostas o Validador MQD validou e quantas passaram no schema oficial (IC), ao longo do período escolhido." />
+      {seletor}
       <div className="filtros">
         <label className="campo">
           Papel
@@ -315,57 +337,54 @@ export function ConformidadeDoMqd({ perfil }: { perfil: PerfilDeTeste }) {
         </label>
         <label className="campo">
           Por
-          <select value={filtros.granularidade} onChange={(e) => setFiltros({ ...filtros, granularidade: e.target.value })}>
-            <option value="dia">Dia</option>
-            <option value="hora">Hora</option>
+          <select value={escolhida ?? ''} onChange={(e) => setGranularidade((e.target.value || null) as Granularidade | null)}>
+            <option value="">Automático ({NOMES_DA_RESOLUCAO[resolucao(de, ate)].toLowerCase()})</option>
+            {possiveis.map((g) => (
+              <option key={g} value={g}>
+                {NOMES_DA_RESOLUCAO[g]}
+              </option>
+            ))}
           </select>
         </label>
       </div>
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && estado.dados.itens.length === 0 && <p className="vazio">Nenhuma resposta validada com esses filtros.</p>}
-      {estado.tipo === 'pronto' && estado.dados.itens.length > 0 && <TabelaDeConformidade itens={estado.dados.itens} rotulo="Conformidade" primeira="periodo" />}
+      {estado.tipo === 'pronto' && estado.dados.itens.length === 0 && <p className="vazio">Nenhuma resposta validada {fraseDoPeriodo(periodo)} com esses filtros.</p>}
+      {estado.tipo === 'pronto' && estado.dados.itens.length > 0 && <TabelaDeConformidade itens={estado.dados.itens} rotulo="Conformidade" primeira="periodo" granularidade={granularidade} />}
     </section>
   );
 }
 
 /**
- * T12 — Outras instituições: a qualidade de cada transmissora no papel CLIENT, no mês. "Investigar" abre o zoom do banco
- * (spec 011), com o mês e o banco no endereço para mandar o link a alguém.
+ * T12 — Outras instituições: a qualidade de cada transmissora no papel CLIENT, no período do seletor. "Investigar" abre o
+ * zoom do banco (spec 011), com o período e o banco no endereço para mandar o link a alguém.
  */
 export function OutrasInstituicoes({ perfil, parametros = {}, abrir }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; abrir?: (parametros: Record<string, string>) => void }) {
-  const [local, setLocal] = useState<Record<string, string>>(parametros);
-  const atuais = abrir ? parametros : local;
-  const nivel = nivelDoZoom(atuais, mesCorrente());
-  const ir = (novo: NivelDoZoom) => (abrir ?? setLocal)(parametrosDoZoom(novo));
-  const mes = nivel.mes;
-  const setMes = (novo: string) => ir({ mes: novo });
-  const { estado, recarregar } = useBff<Lista<LinhaDeConformidade>>(perfil, nivel.banco ? null : consulta('/v1/mqd/instituicoes', { mes }));
+  const [atuais, mudarParametros] = useParametros(parametros, abrir);
+  const nivel = nivelDoZoom(atuais, periodoGuardado());
+  const ir = (novo: NivelDoZoom) => mudarParametros(parametrosDoZoom(novo));
+  const { de, ate, manter, seletor } = useSeletorDePeriodo(nivel.periodo, (periodo: Periodo) => ir({ ...nivel, periodo }));
+  const { estado, recarregar } = useBff<Lista<LinhaDeConformidade>>(perfil, nivel.banco ? null : consulta('/v1/mqd/instituicoes', { de, ate }), undefined, manter);
   if (nivel.banco) {
-    return <ZoomDaInstituicao perfil={perfil} nivel={nivel} ir={ir} />;
+    return <ZoomDaInstituicao perfil={perfil} nivel={nivel} ir={ir} janela={{ de, ate }} manter={manter} seletor={seletor} />;
   }
   return (
     <section>
       <Topo
         titulo="MQD › Outras instituições"
         explicacao="A qualidade dos dados que cada transmissora entrega à instituição (papel CLIENT). Uso interno, com a evidência pronta para levar ao banco."
-        extra={
-          <label className="campo">
-            Mês
-            <input type="month" value={mes} onChange={(e) => e.target.value && setMes(e.target.value)} />
-          </label>
-        }
       />
+      {seletor}
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && estado.dados.itens.length === 0 && <p className="vazio">Nenhuma transmissora com respostas validadas neste mês.</p>}
+      {estado.tipo === 'pronto' && estado.dados.itens.length === 0 && <p className="vazio">Nenhuma transmissora com respostas validadas {fraseDoPeriodo(nivel.periodo)}.</p>}
       <ComoLer />
       {estado.tipo === 'pronto' && estado.dados.itens.length > 0 && (
         <TabelaDeConformidade
           itens={[...estado.dados.itens].sort((x, y) => (x.ic ?? 2) - (y.ic ?? 2))}
           rotulo="Instituições"
           primeira="instituicao"
-          investigar={(l) => l.contraparte && ir({ mes, banco: l.contraparte })}
+          investigar={(l) => l.contraparte && ir({ periodo: nivel.periodo, banco: l.contraparte })}
         />
       )}
     </section>
@@ -373,10 +392,13 @@ export function OutrasInstituicoes({ perfil, parametros = {}, abrir }: { perfil:
 }
 
 /** T13 — Erros: cada regra quebrada por papel, instituição, endpoint, campo e tipo, com a evidência. */
-export function ErrosDoMqd({ perfil }: { perfil: PerfilDeTeste }) {
+export function ErrosDoMqd({ perfil, parametros = {}, abrir }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; abrir?: (parametros: Record<string, string>) => void }) {
+  const [atuais, ir] = useParametros(parametros, abrir);
+  const periodo = lerPeriodo(atuais) ?? periodoGuardado();
+  const { de, ate, manter, seletor } = useSeletorDePeriodo(periodo, (p) => ir(parametrosDoPeriodo(p)));
   const [filtros, setFiltros] = useState({ estado: '', role: '' });
-  const caminho = consulta('/v1/mqd/erros', filtros);
-  const { estado, recarregar } = useBff<Lista<ErroMqd>>(perfil, caminho);
+  const caminho = consulta('/v1/mqd/erros', { ...filtros, de, ate });
+  const { estado, recarregar } = useBff<Lista<ErroMqd>>(perfil, caminho, undefined, manter);
   const [mais, setMais] = useState<{ caminho: string; itens: ErroMqd[]; cursor: string | null } | null>(null);
   const [aberto, setAberto] = useState<string | null>(null);
   const extras = mais?.caminho === caminho ? mais : null;
@@ -384,7 +406,7 @@ export function ErrosDoMqd({ perfil }: { perfil: PerfilDeTeste }) {
   const proximo = extras ? extras.cursor : estado.tipo === 'pronto' ? (estado.dados.proximoCursor ?? null) : null;
 
   const carregarMais = async () => {
-    const resposta = await pedir<Lista<ErroMqd>>(perfil, consulta('/v1/mqd/erros', { ...filtros, cursor: proximo }));
+    const resposta = await pedir<Lista<ErroMqd>>(perfil, consulta('/v1/mqd/erros', { ...filtros, de, ate, cursor: proximo }));
     if (resposta.ok) {
       setMais({ caminho, itens: [...(extras?.itens ?? []), ...resposta.dados.itens], cursor: resposta.dados.proximoCursor ?? null });
     }
@@ -392,7 +414,8 @@ export function ErrosDoMqd({ perfil }: { perfil: PerfilDeTeste }) {
 
   return (
     <section>
-      <Topo titulo="MQD › Erros" explicacao="Os erros de qualidade que o Validador MQD achou, com o estado, a primeira e a última vez. Abra um erro para ver a evidência." />
+      <Topo titulo="MQD › Erros" explicacao="Os erros de qualidade que o Validador MQD achou no período, com o estado, a primeira e a última vez. Abra um erro para ver a evidência." />
+      {seletor}
       <div className="filtros">
         <label className="campo">
           Estado
@@ -416,7 +439,7 @@ export function ErrosDoMqd({ perfil }: { perfil: PerfilDeTeste }) {
       </div>
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && itens.length === 0 && <p className="vazio">Nenhum erro com esses filtros.</p>}
+      {estado.tipo === 'pronto' && itens.length === 0 && <p className="vazio">Nenhum erro {fraseDoPeriodo(periodo)} com esses filtros.</p>}
       {estado.tipo === 'pronto' && itens.length > 0 && (
         <>
           <table className="tabela" aria-label="Erros">
@@ -460,13 +483,13 @@ export function ErrosDoMqd({ perfil }: { perfil: PerfilDeTeste }) {
           )}
         </>
       )}
-      {aberto && <DetalheDoErro perfil={perfil} chave={aberto} fechar={() => setAberto(null)} />}
+      {aberto && <DetalheDoErro perfil={perfil} chave={aberto} janela={{ de, ate }} fechar={() => setAberto(null)} />}
     </section>
   );
 }
 
-function DetalheDoErro({ perfil, chave, fechar }: { perfil: PerfilDeTeste; chave: string; fechar: () => void }) {
-  const { estado } = useBff<ErroMqd>(perfil, `/v1/mqd/erros/${encodeURIComponent(chave)}`);
+function DetalheDoErro({ perfil, chave, janela, fechar }: { perfil: PerfilDeTeste; chave: string; janela: { de: string; ate: string }; fechar: () => void }) {
+  const { estado } = useBff<ErroMqd>(perfil, consulta(`/v1/mqd/erros/${encodeURIComponent(chave)}`, janela));
   return (
     <PainelLateral titulo="Detalhe do erro" role="dialog" fechar={fechar}>
       <h2>Detalhe do erro</h2>

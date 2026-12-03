@@ -8,7 +8,7 @@ import { OutrasInstituicoes } from './Mqd';
 
 const IGOR = PERFIS[1]!;
 const BETA = '86ea8fa2-e2b9-4b43-953b-ae3639e33fa1';
-const MES = '2026-12';
+const PERIODO = { de: '2026-12-01T00:00:00.000Z', ate: '2027-01-01T00:00:00.000Z' };
 const DE = encodeURIComponent('2026-12-01T00:00:00.000Z');
 const ATE = encodeURIComponent('2027-01-01T00:00:00.000Z');
 const ENDPOINT = '/open-banking/accounts/v2/accounts/{accountId}/transactions';
@@ -47,7 +47,7 @@ const ERRO = {
 
 function rotas(extra: Parameters<typeof bffFalso>[0] = {}) {
   return bffFalso({
-    [`GET /v1/mqd/instituicoes?mes=${MES}`]: {
+    [`GET /v1/mqd/instituicoes?de=${DE}&ate=${ATE}`]: {
       corpo: {
         itens: [linha({ contraparte: BETA, contraparteNome: 'Banco Beta' }), linha({ contraparte: 'org-2', contraparteNome: 'Banco Gama', ic: 0.99, semaforo: 'verde' })],
         limiares: LIMIARES,
@@ -66,7 +66,7 @@ function rotas(extra: Parameters<typeof bffFalso>[0] = {}) {
       corpo: { itens: [linha({ periodo: '2026-12-02T10:00:00.000Z' })] },
     },
     [`GET /v1/mqd/erros?role=CLIENT&contraparte=${BETA}&endpoint=${encodeURIComponent(ENDPOINT)}&de=${DE}&ate=${ATE}&ordem=impacto`]: { corpo: { itens: [ERRO] } },
-    'GET /v1/mqd/erros/k1': {
+    [`GET /v1/mqd/erros/k1?de=${DE}&ate=${ATE}`]: {
       corpo: {
         ...ERRO,
         esperado: '["CREDITO","DEBITO"]',
@@ -87,7 +87,7 @@ describe('zoom da instituição (T12)', () => {
   it('do banco vermelho até a resposta que derruba a nota, com a trilha', async () => {
     const pedidos = rotas();
     const u = usuario();
-    render(<OutrasInstituicoes perfil={IGOR} parametros={{ mes: MES }} />);
+    render(<OutrasInstituicoes perfil={IGOR} parametros={{ ...PERIODO }} />);
     const lista = await screen.findByRole('table', { name: 'Instituições' });
     expect(within(lista).getAllByRole('row')[1]).toHaveTextContent('Banco Beta');
     expect(screen.getByText('Como ler esta tela')).toBeInTheDocument();
@@ -105,12 +105,12 @@ describe('zoom da instituição (T12)', () => {
 
     await u.click(screen.getByRole('button', { name: `Abrir ${ENDPOINT}` }));
     expect(await screen.findByRole('heading', { name: 'MQD › Banco Beta › endpoint' })).toBeInTheDocument();
-    expect(await screen.findByText(/Primeira ocorrência de erro no mês: 02\/12 às 07:00/)).toBeInTheDocument();
-    const serie = await screen.findByRole('table', { name: 'A nota ao longo do mês' });
+    expect(await screen.findByText(/Primeira ocorrência de erro no período: 02\/12 às 07:00/)).toBeInTheDocument();
+    const serie = await screen.findByRole('table', { name: 'A nota ao longo do período' });
     expect(within(serie).getByText(/primeira ocorrência/)).toBeInTheDocument();
     expect(within(serie).getByText(/cobertura baixa/)).toBeInTheDocument();
     await u.click(screen.getByRole('tab', { name: 'Por hora' }));
-    expect(await screen.findByText(/2026-12-02 10:00/)).toBeInTheDocument();
+    expect(await within(await screen.findByRole('table', { name: 'A nota ao longo do período' })).findByText('02/12 às 07:00')).toBeInTheDocument();
 
     await u.click(screen.getAllByRole('button', { name: 'Investigar data.creditDebitType (enum)' })[0]!);
     expect(await screen.findByRole('heading', { name: 'MQD › Banco Beta › data.creditDebitType' })).toBeInTheDocument();
@@ -144,67 +144,67 @@ describe('zoom da instituição (T12)', () => {
       [`GET /v1/mqd/erros?${FILTRO}&ordem=impacto&limite=10`]: { corpo: { itens: [] } },
       [`GET /v1/mqd/alertas?estado=aberto&contraparte=${BETA}`]: { status: 503, corpo: { type: 'x', title: 'Alertas fora.', status: 503 } },
     });
-    render(<OutrasInstituicoes perfil={IGOR} parametros={{ mes: MES, banco: BETA }} />);
+    render(<OutrasInstituicoes perfil={IGOR} parametros={{ ...PERIODO, banco: BETA }} />);
     expect(await screen.findByText('MQD fora.')).toBeInTheDocument();
-    expect(await screen.findByText('Nenhum erro no mês.')).toBeInTheDocument();
-    expect(screen.getByText('Sem respostas validadas no mês.')).toBeInTheDocument();
+    expect(await screen.findByText('Nenhum erro no período.')).toBeInTheDocument();
+    expect(screen.getByText('Sem respostas validadas no período.')).toBeInTheDocument();
     expect(await screen.findByText('Alertas fora.')).toBeInTheDocument();
   });
 
   it('banco sem respostas no mês, erro inexistente e endpoint sem dados', async () => {
     const pedidosVazios = bffFalso({
-      [`GET /v1/mqd/instituicoes?mes=${MES}`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/instituicoes?de=${DE}&ate=${ATE}`]: { corpo: { itens: [] } },
       [`GET /v1/mqd/conformidade?role=CLIENT&contraparte=org-9&de=${DE}&ate=${ATE}&agrupar=familia`]: { corpo: { itens: [] } },
       [`GET /v1/mqd/conformidade?role=CLIENT&contraparte=org-9&de=${DE}&ate=${ATE}&agrupar=endpoint`]: { corpo: { itens: [] } },
       [`GET /v1/mqd/erros?role=CLIENT&contraparte=org-9&de=${DE}&ate=${ATE}&ordem=impacto&limite=10`]: { corpo: { itens: [] } },
       [`GET /v1/mqd/alertas?estado=aberto&contraparte=org-9`]: { corpo: { itens: [] } },
       [`GET /v1/mqd/conformidade?role=CLIENT&contraparte=org-9&endpoint=%2Fx&de=${DE}&ate=${ATE}&granularidade=dia`]: { status: 503, corpo: { type: 'x', title: 'Série fora.', status: 503 } },
       [`GET /v1/mqd/erros?role=CLIENT&contraparte=org-9&endpoint=%2Fx&de=${DE}&ate=${ATE}&ordem=impacto`]: { status: 503, corpo: { type: 'x', title: 'Erros fora.', status: 503 } },
-      'GET /v1/mqd/erros/k9': { status: 404, corpo: { type: 'x', title: 'Erro não encontrado.', status: 404 } },
+      [`GET /v1/mqd/erros/k9?de=${DE}&ate=${ATE}`]: { status: 404, corpo: { type: 'x', title: 'Erro não encontrado.', status: 404 } },
     });
-    const { unmount } = render(<OutrasInstituicoes perfil={IGOR} parametros={{ mes: MES, banco: 'org-9' }} />);
-    expect(await screen.findByText('Este banco não tem respostas validadas em dezembro/2026.')).toBeInTheDocument();
+    const { unmount } = render(<OutrasInstituicoes perfil={IGOR} parametros={{ ...PERIODO, banco: 'org-9' }} />);
+    expect(await screen.findByText('Este banco não tem respostas validadas de 30/11 às 21:00 a 31/12 às 21:00.')).toBeInTheDocument();
     expect(await screen.findByText('Nenhum alerta aberto para este banco.')).toBeInTheDocument();
     unmount();
-    const segundo = render(<OutrasInstituicoes perfil={IGOR} parametros={{ mes: MES, banco: 'org-9', endpoint: '/x' }} />);
+    const segundo = render(<OutrasInstituicoes perfil={IGOR} parametros={{ ...PERIODO, banco: 'org-9', endpoint: '/x' }} />);
     expect(await screen.findByText('Série fora.')).toBeInTheDocument();
     expect(await screen.findByText('Erros fora.')).toBeInTheDocument();
-    expect(screen.getByText('Nenhum erro neste endpoint no mês.')).toBeInTheDocument();
+    expect(screen.getByText('Nenhum erro neste endpoint no período.')).toBeInTheDocument();
     segundo.unmount();
-    render(<OutrasInstituicoes perfil={IGOR} parametros={{ mes: MES, banco: 'org-9', erro: 'k9' }} />);
-    expect(await screen.findByText('Erro não encontrado.')).toBeInTheDocument();
+    render(<OutrasInstituicoes perfil={IGOR} parametros={{ ...PERIODO, banco: 'org-9', erro: 'k9' }} />);
+    expect(await screen.findByText(/Este erro não aconteceu de 30\/11 às 21:00 a 31\/12 às 21:00/)).toBeInTheDocument();
     expect(pedidosVazios.length).toBeGreaterThan(0);
   });
 
   it('erro sem interações e sem esperado; endpoint com a série vazia', async () => {
     bffFalso({
-      [`GET /v1/mqd/instituicoes?mes=${MES}`]: { corpo: { itens: [linha({ contraparte: BETA, contraparteNome: null, ic: 0.97, semaforo: 'amarelo', conformidadeAmpliada: 0.97 })] } },
-      'GET /v1/mqd/erros/k3': { corpo: { ...ERRO, chave: 'k3', primeiraVez: undefined, ultimaVez: undefined, ocorrencias: undefined, interacoesPorHora: undefined } },
+      [`GET /v1/mqd/instituicoes?de=${DE}&ate=${ATE}`]: { corpo: { itens: [linha({ contraparte: BETA, contraparteNome: null, ic: 0.97, semaforo: 'amarelo', conformidadeAmpliada: 0.97 })] } },
+      [`GET /v1/mqd/erros/k3?de=${DE}&ate=${ATE}`]: { corpo: { ...ERRO, chave: 'k3', primeiraVez: undefined, ultimaVez: undefined, ocorrencias: undefined, interacoesPorHora: undefined } },
       [`GET /v1/mqd/conformidade?role=CLIENT&contraparte=${BETA}&endpoint=%2Fy&de=${DE}&ate=${ATE}&granularidade=dia`]: { corpo: { itens: [] } },
       [`GET /v1/mqd/erros?role=CLIENT&contraparte=${BETA}&endpoint=%2Fy&de=${DE}&ate=${ATE}&ordem=impacto`]: { corpo: { itens: [{ ...ERRO, primeiraVez: undefined, ultimaVez: undefined }] } },
     });
-    const { unmount } = render(<OutrasInstituicoes perfil={IGOR} parametros={{ mes: MES, banco: BETA, erro: 'k3' }} />);
+    const { unmount } = render(<OutrasInstituicoes perfil={IGOR} parametros={{ ...PERIODO, banco: BETA, erro: 'k3' }} />);
     expect(await screen.findByText('Sem interações guardadas nas últimas 24 horas do erro.')).toBeInTheDocument();
     expect(screen.getByText('Sem ocorrência no período.')).toBeInTheDocument();
     unmount();
-    render(<OutrasInstituicoes perfil={IGOR} parametros={{ mes: MES, banco: BETA, endpoint: '/y' }} />);
-    expect(await screen.findByText('Sem respostas validadas no mês.')).toBeInTheDocument();
-    expect(await screen.findByText('Nenhum erro neste endpoint no mês.')).toBeInTheDocument();
+    render(<OutrasInstituicoes perfil={IGOR} parametros={{ ...PERIODO, banco: BETA, endpoint: '/y' }} />);
+    expect(await screen.findByText('Sem respostas validadas no período.')).toBeInTheDocument();
+    expect(await screen.findByText('Nenhum erro neste endpoint no período.')).toBeInTheDocument();
   });
 
-  it('o endereço guarda o banco e o mês, e voltar no navegador volta um nível', async () => {
+  it('o endereço guarda o banco e o período, e voltar no navegador volta um nível', async () => {
     rotas({
       'GET /v1/eu': { corpo: EU_ENGENHARIA },
       'GET /v1/situacao': { corpo: SITUACAO },
     });
-    window.location.hash = `#T12?mes=${MES}`;
+    window.location.hash = `#T12?de=${DE}&ate=${ATE}`;
     const u = usuario();
     render(<App />);
     await u.click(await screen.findByRole('button', { name: 'Investigar Banco Beta' }));
     expect(await screen.findByRole('heading', { name: 'MQD › Banco Beta' })).toBeInTheDocument();
-    expect(window.location.hash).toBe(`#T12?mes=${MES}&banco=${BETA}`);
+    expect(window.location.hash).toBe(`#T12?de=${DE}&ate=${ATE}&banco=${BETA}`);
     await act(async () => {
-      window.location.hash = `#T12?mes=${MES}`;
+      window.location.hash = `#T12?de=${DE}&ate=${ATE}`;
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(await screen.findByRole('table', { name: 'Instituições' })).toBeInTheDocument();

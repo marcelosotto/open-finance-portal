@@ -101,11 +101,11 @@ function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; param
     case 'T10':
       return <PreviaDoIqd perfil={perfil} />;
     case 'T11':
-      return <ConformidadeDoMqd perfil={perfil} />;
+      return <ConformidadeDoMqd perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T11', novos)} />;
     case 'T12':
       return <OutrasInstituicoes perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T12', novos)} />;
     case 'T13':
-      return <ErrosDoMqd perfil={perfil} />;
+      return <ErrosDoMqd perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T13', novos)} />;
     case 'T14':
       return <AlertasDoMqd perfil={perfil} podeReconhecer={acoesDaTela(codigo, eu.menus).includes('fazer')} />;
     case 'T15':

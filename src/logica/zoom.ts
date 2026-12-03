@@ -1,6 +1,7 @@
 import type { Cor } from '../api/tipos';
 import { diaEHora } from './datas';
 import { indicePercentual, nomeDaOrigem } from './mqd';
+import { lerPeriodo, parametrosDoPeriodo, type Periodo } from './periodo';
 
 /** Os limiares do semáforo e da amostra que o MQD devolve (RN55, RN56 do MQD). */
 export interface Limiares {
@@ -23,40 +24,32 @@ export interface LinhaDaNota {
   amostraInsuficiente?: boolean;
 }
 
-/** Os níveis do zoom, do banco até o erro, lidos do endereço (#T12?banco=…&endpoint=…&erro=…). */
+/** Os níveis do zoom, do banco até o erro, lidos do endereço (#T12?periodo=1h&banco=…&endpoint=…&erro=…). */
 export interface NivelDoZoom {
-  mes: string;
+  periodo: Periodo;
   banco?: string;
   endpoint?: string;
   erro?: string;
 }
 
-export function nivelDoZoom(parametros: Record<string, string>, mesPadrao: string): NivelDoZoom {
+export function nivelDoZoom(parametros: Record<string, string>, periodoPadrao: Periodo): NivelDoZoom {
   return {
-    mes: /^\d{4}-\d{2}$/.test(parametros.mes ?? '') ? parametros.mes! : mesPadrao,
+    periodo: lerPeriodo(parametros) ?? periodoPadrao,
     banco: parametros.banco || undefined,
     endpoint: parametros.endpoint || undefined,
     erro: parametros.erro || undefined,
   };
 }
 
-/** Os parâmetros do endereço para um nível: só o que está preenchido, com o mês sempre. */
+/** Os parâmetros do endereço para um nível: só o que está preenchido, com o período sempre. */
 export function parametrosDoZoom(nivel: NivelDoZoom): Record<string, string> {
-  const parametros: Record<string, string> = { mes: nivel.mes };
+  const parametros: Record<string, string> = parametrosDoPeriodo(nivel.periodo);
   for (const chave of ['banco', 'endpoint', 'erro'] as const) {
     if (nivel[chave]) {
       parametros[chave] = nivel[chave]!;
     }
   }
   return parametros;
-}
-
-/** O período do mês para o MQD: do dia 1, incluso, ao dia 1 do mês seguinte, excluso, em UTC. */
-export function periodoDoMes(mes: string): { de: string; ate: string } {
-  const [ano, numero] = mes.split('-').map(Number) as [number, number];
-  const de = new Date(Date.UTC(ano, numero - 1, 1));
-  const ate = new Date(Date.UTC(ano, numero, 1));
-  return { de: de.toISOString(), ate: ate.toISOString() };
 }
 
 const pct = (valor: number) => `${(valor * 100).toFixed(1).replace('.', ',')}%`;

@@ -7,23 +7,19 @@ import {
   impacto,
   nivelDoZoom,
   parametrosDoZoom,
-  periodoDoMes,
   referenciaDaRegra,
   situacaoDoErro,
   valorNoCaminho,
 } from './zoom';
 
 describe('zoom da instituição', () => {
-  it('lê e escreve o nível do endereço, com o mês sempre', () => {
-    expect(nivelDoZoom({ mes: '2026-11', banco: 'org', endpoint: '', erro: 'k' }, '2026-12')).toEqual({ mes: '2026-11', banco: 'org', endpoint: undefined, erro: 'k' });
-    expect(nivelDoZoom({ mes: 'novembro' }, '2026-12').mes).toBe('2026-12');
-    expect(nivelDoZoom({}, '2026-12')).toEqual({ mes: '2026-12', banco: undefined, endpoint: undefined, erro: undefined });
-    expect(parametrosDoZoom({ mes: '2026-12', banco: 'org', erro: 'k' })).toEqual({ mes: '2026-12', banco: 'org', erro: 'k' });
-    expect(parametrosDoZoom({ mes: '2026-12' })).toEqual({ mes: '2026-12' });
-  });
-
-  it('dá o período do mês, com a virada do ano', () => {
-    expect(periodoDoMes('2026-12')).toEqual({ de: '2026-12-01T00:00:00.000Z', ate: '2027-01-01T00:00:00.000Z' });
+  it('lê e escreve o nível do endereço, com o período sempre', () => {
+    const umaHora = { tipo: 'atalho', codigo: '1h' } as const;
+    expect(nivelDoZoom({ periodo: '15m', banco: 'org', endpoint: '', erro: 'k' }, umaHora)).toEqual({ periodo: { tipo: 'atalho', codigo: '15m' }, banco: 'org', endpoint: undefined, erro: 'k' });
+    expect(nivelDoZoom({ mes: 'novembro' }, umaHora).periodo).toEqual(umaHora);
+    expect(nivelDoZoom({}, umaHora)).toEqual({ periodo: umaHora, banco: undefined, endpoint: undefined, erro: undefined });
+    expect(parametrosDoZoom({ periodo: umaHora, banco: 'org', erro: 'k' })).toEqual({ periodo: '1h', banco: 'org', erro: 'k' });
+    expect(parametrosDoZoom({ periodo: { tipo: 'intervalo', de: 'a', ate: 'b' } })).toEqual({ de: 'a', ate: 'b' });
   });
 
   it('explica a cor numa frase', () => {

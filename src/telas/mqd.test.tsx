@@ -13,6 +13,16 @@ const usuario = () => userEvent.setup();
 
 afterEach(() => vi.useRealTimers());
 
+// O relógio fixo para as janelas do seletor de período: 03/12/2026 às 13:05 em Brasília.
+const AGORA = '2026-12-03T16:05:00.000Z';
+const fixarAgora = () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date(AGORA));
+};
+const janelaDe = (de: string, ate = AGORA) => `de=${encodeURIComponent(de)}&ate=${encodeURIComponent(ate)}`;
+const H1 = janelaDe('2026-12-03T15:05:00.000Z');
+const D7 = janelaDe('2026-11-26T16:05:00.000Z');
+
 const PREVIA = {
   mes: MES,
   iqd: 0.962,
@@ -118,56 +128,109 @@ describe('T10 prévia do IQD', () => {
 });
 
 describe('T11 e T12 conformidade e outras instituições', () => {
-  it('conformidade por dia, com filtros e amostra insuficiente', async () => {
+  it('conformidade no período, com a resolução automática, os filtros e a amostra insuficiente', async () => {
+    fixarAgora();
     const pedidos = bffFalso({
-      'GET /v1/mqd/conformidade?role=SERVER&granularidade=dia': { corpo: { itens: [] } },
-      'GET /v1/mqd/conformidade?role=CLIENT&granularidade=dia': { corpo: { itens: [linha({ amostraInsuficiente: true })] } },
-      'GET /v1/mqd/conformidade?role=CLIENT&familia=accounts&granularidade=dia': { corpo: { itens: [linha({})] } },
-      'GET /v1/mqd/conformidade?role=CLIENT&familia=accounts&granularidade=hora': { corpo: { itens: [linha({ periodo: '2026-12-03T13:00:00.000Z' })] } },
+      [`GET /v1/mqd/conformidade?role=SERVER&${H1}&granularidade=minuto`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/conformidade?role=CLIENT&${H1}&granularidade=minuto`]: { corpo: { itens: [linha({ periodo: '2026-12-03T15:30:00.000Z', amostraInsuficiente: true })] } },
+      [`GET /v1/mqd/conformidade?role=CLIENT&familia=accounts&${H1}&granularidade=minuto`]: { corpo: { itens: [linha({ periodo: '2026-12-03T15:30:00.000Z' })] } },
+      [`GET /v1/mqd/conformidade?role=CLIENT&familia=accounts&${H1}&granularidade=hora`]: { corpo: { itens: [linha({ periodo: '2026-12-03T15:00:00.000Z' })] } },
+      [`GET /v1/mqd/conformidade?role=CLIENT&familia=accounts&${D7}&granularidade=dia`]: { corpo: { itens: [linha({})] } },
     });
     const u = usuario();
     render(<ConformidadeDoMqd perfil={IGOR} />);
-    expect(await screen.findByText('Nenhuma resposta validada com esses filtros.')).toBeInTheDocument();
+    expect(await screen.findByText('Nenhuma resposta validada na última 1 hora com esses filtros.')).toBeInTheDocument();
+    expect(screen.getByLabelText('Janela consultada')).toHaveTextContent('De 03/12 às 12:05 a 03/12 às 13:05 (Brasília)');
 
     await u.selectOptions(screen.getByLabelText('Papel'), 'CLIENT');
     const tabela = await screen.findByRole('table', { name: 'Conformidade' });
-    expect(within(tabela).getByText('2026-12-03')).toBeInTheDocument();
+    expect(within(tabela).getByText('03/12 às 12:30')).toBeInTheDocument();
     expect(within(tabela).getByText('77,3%')).toBeInTheDocument();
     expect(within(tabela).getByText('1.421 de 1.421')).toBeInTheDocument();
     expect(within(tabela).getByText(/amostra insuficiente/)).toBeInTheDocument();
 
     await u.selectOptions(screen.getByLabelText('Família'), 'accounts');
     await u.selectOptions(screen.getByLabelText('Por'), 'hora');
-    expect(await screen.findByText('2026-12-03 13:00')).toBeInTheDocument();
-    expect(pedidos.at(-1)!.url).toBe('/v1/mqd/conformidade?role=CLIENT&familia=accounts&granularidade=hora');
+    expect(await screen.findByText('03/12 às 12:00')).toBeInTheDocument();
+    await u.selectOptions(screen.getByLabelText('Por'), '');
+    await u.selectOptions(screen.getByLabelText('Período'), '7d');
+    expect(await screen.findByText('2026-12-03')).toBeInTheDocument();
+    expect(pedidos.at(-1)!.url).toBe(`/v1/mqd/conformidade?role=CLIENT&familia=accounts&${D7}&granularidade=dia`);
+  });
+
+  it('o seletor anda com as setas, aceita um intervalo e guarda o período na aba', async () => {
+    fixarAgora();
+    const vazio = { corpo: { itens: [] } };
+    const pedidos = bffFalso({
+      [`GET /v1/mqd/erros?${H1}`]: vazio,
+      [`GET /v1/mqd/erros?${janelaDe('2026-12-03T14:05:00.000Z', '2026-12-03T15:05:00.000Z')}`]: vazio,
+      [`GET /v1/mqd/erros?${janelaDe('2026-12-03T12:00:00.000Z', '2026-12-03T13:30:00.000Z')}`]: vazio,
+      [`GET /v1/mqd/erros?${janelaDe('2026-12-03T03:00:00.000Z')}`]: vazio,
+    });
+    const u = usuario();
+    const { unmount } = render(<ErrosDoMqd perfil={IGOR} />);
+    expect(await screen.findByText('Nenhum erro na última 1 hora com esses filtros.')).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Período seguinte' })).toBeDisabled();
+
+    await u.click(screen.getByRole('button', { name: 'Período anterior' }));
+    expect(await screen.findByText('Nenhum erro de 03/12 às 11:05 a 03/12 às 12:05 com esses filtros.')).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Período seguinte' }));
+    expect(await screen.findByText('Nenhum erro de 03/12 às 12:05 a 03/12 às 13:05 com esses filtros.')).toBeInTheDocument();
+
+    await u.selectOptions(screen.getByLabelText('Período'), 'intervalo');
+    const intervalo = screen.getByRole('form', { name: 'Intervalo de data e hora' });
+    const { fireEvent } = await import('@testing-library/react');
+    fireEvent.change(within(intervalo).getByLabelText('De'), { target: { value: '2026-12-03T10:30' } });
+    fireEvent.change(within(intervalo).getByLabelText('Até'), { target: { value: '2026-12-03T09:00' } });
+    await u.click(within(intervalo).getByRole('button', { name: 'Aplicar' }));
+    expect(within(intervalo).getByRole('alert')).toHaveTextContent('O fim do período precisa ser depois do início.');
+    fireEvent.change(within(intervalo).getByLabelText('De'), { target: { value: '2026-12-03T09:00' } });
+    fireEvent.change(within(intervalo).getByLabelText('Até'), { target: { value: '2026-12-03T10:30' } });
+    await u.click(within(intervalo).getByRole('button', { name: 'Aplicar' }));
+    expect(await screen.findByText('Nenhum erro de 03/12 às 09:00 a 03/12 às 10:30 com esses filtros.')).toBeInTheDocument();
+    expect(screen.queryByRole('form', { name: 'Intervalo de data e hora' })).toBeNull();
+
+    await u.selectOptions(screen.getByLabelText('Período'), 'intervalo');
+    await u.click(screen.getByRole('button', { name: 'Cancelar' }));
+    await u.selectOptions(screen.getByLabelText('Atualização automática'), '60');
+    await u.selectOptions(screen.getByLabelText('Período'), 'hoje');
+    expect(await screen.findByText('Nenhum erro hoje com esses filtros.')).toBeInTheDocument();
+    unmount();
+
+    // Outra tela do MQD abre no último período escolhido nesta aba.
+    render(<ErrosDoMqd perfil={IGOR} />);
+    expect(await screen.findByText('Nenhum erro hoje com esses filtros.')).toBeInTheDocument();
+    expect(pedidos.length).toBeGreaterThan(4);
   });
 
   it('erro da conformidade com "Tentar de novo"', async () => {
-    bffFalso({ 'GET /v1/mqd/conformidade?role=SERVER&granularidade=dia': { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } } });
+    fixarAgora();
+    bffFalso({ [`GET /v1/mqd/conformidade?role=SERVER&${H1}&granularidade=minuto`]: { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } } });
     render(<ConformidadeDoMqd perfil={IGOR} />);
     expect(await screen.findByText('MQD fora.')).toBeInTheDocument();
   });
 
   it('outras instituições pelo nome do cadastro, sem nome pelo organisationId', async () => {
+    fixarAgora();
     bffFalso({
-      [`GET /v1/mqd/instituicoes?mes=${MES}`]: {
+      [`GET /v1/mqd/instituicoes?${H1}`]: {
         corpo: { itens: [linha({ contraparte: ALFA, contraparteNome: 'Banco Alfa', ic: 1, semaforo: 'verde' }), linha({ contraparte: 'org-2', contraparteNome: null })] },
       },
-      'GET /v1/mqd/instituicoes?mes=2026-10': { corpo: { itens: [] } },
+      [`GET /v1/mqd/instituicoes?${janelaDe('2026-12-03T15:50:00.000Z')}`]: { corpo: { itens: [] } },
     });
+    const u = usuario();
     render(<OutrasInstituicoes perfil={IGOR} />);
     const tabela = await screen.findByRole('table', { name: 'Instituições' });
     expect(within(tabela).getByText('Banco Alfa')).toBeInTheDocument();
     expect(within(tabela).getByText('org-2')).toBeInTheDocument();
     expect(within(tabela).getAllByText('100,0%')).toHaveLength(3);
-    const { fireEvent } = await import('@testing-library/react');
-    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '2026-10' } });
-    fireEvent.change(screen.getByLabelText('Mês'), { target: { value: '' } });
-    expect(await screen.findByText('Nenhuma transmissora com respostas validadas neste mês.')).toBeInTheDocument();
+    await u.selectOptions(screen.getByLabelText('Período'), '15m');
+    expect(await screen.findByText('Nenhuma transmissora com respostas validadas nos últimos 15 minutos.')).toBeInTheDocument();
   });
 
   it('erro das instituições', async () => {
-    bffFalso({ [`GET /v1/mqd/instituicoes?mes=${MES}`]: { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } } });
+    fixarAgora();
+    bffFalso({ [`GET /v1/mqd/instituicoes?${H1}`]: { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } } });
     render(<OutrasInstituicoes perfil={IGOR} />);
     expect(await screen.findByText('MQD fora.')).toBeInTheDocument();
   });
@@ -175,12 +238,13 @@ describe('T11 e T12 conformidade e outras instituições', () => {
 
 describe('T13 erros', () => {
   it('lista com filtros, mais erros e o detalhe com as interações por hora', async () => {
+    fixarAgora();
     const pedidos = bffFalso({
-      'GET /v1/mqd/erros': { corpo: { itens: [ERRO], proximoCursor: '1' } },
-      'GET /v1/mqd/erros?cursor=1': { corpo: { itens: [{ ...ERRO, chave: 'k2', campo: 'data.amount', estado: 'outro', ultimaVez: undefined, ocorrencias: undefined, contraparteNome: null }], proximoCursor: null } },
-      'GET /v1/mqd/erros?estado=resolvido&role=SERVER': { corpo: { itens: [] } },
-      'GET /v1/mqd/erros?estado=resolvido': { corpo: { itens: [] } },
-      'GET /v1/mqd/erros/k1': {
+      [`GET /v1/mqd/erros?${H1}`]: { corpo: { itens: [ERRO], proximoCursor: '1' } },
+      [`GET /v1/mqd/erros?${H1}&cursor=1`]: { corpo: { itens: [{ ...ERRO, chave: 'k2', campo: 'data.amount', estado: 'outro', ultimaVez: undefined, ocorrencias: undefined, contraparteNome: null }], proximoCursor: null } },
+      [`GET /v1/mqd/erros?estado=resolvido&role=SERVER&${H1}`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/erros?estado=resolvido&${H1}`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/erros/k1?${H1}`]: {
         corpo: {
           ...ERRO,
           esperado: '["C","D"]',
@@ -194,7 +258,7 @@ describe('T13 erros', () => {
           ],
         },
       },
-      'GET /v1/mqd/erros/k2': { corpo: { ...ERRO, chave: 'k2', origemRegra: 'business', interacoesPorHora: [] } },
+      [`GET /v1/mqd/erros/k2?${H1}`]: { corpo: { ...ERRO, chave: 'k2', origemRegra: 'business', interacoesPorHora: [] } },
     });
     const u = usuario();
     render(<ErrosDoMqd perfil={IGOR} />);
@@ -222,15 +286,16 @@ describe('T13 erros', () => {
 
     await u.selectOptions(screen.getByLabelText('Estado'), 'resolvido');
     await u.selectOptions(screen.getByLabelText('Papel'), 'SERVER');
-    expect(await screen.findByText('Nenhum erro com esses filtros.')).toBeInTheDocument();
-    expect(pedidos.at(-1)!.url).toBe('/v1/mqd/erros?estado=resolvido&role=SERVER');
+    expect(await screen.findByText('Nenhum erro na última 1 hora com esses filtros.')).toBeInTheDocument();
+    expect(pedidos.at(-1)!.url).toBe(`/v1/mqd/erros?estado=resolvido&role=SERVER&${H1}`);
   });
 
   it('erro da lista, do detalhe e do "Mais erros"', async () => {
+    fixarAgora();
     bffFalso({
-      'GET /v1/mqd/erros': { corpo: { itens: [ERRO], proximoCursor: '1' } },
-      'GET /v1/mqd/erros?cursor=1': { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } },
-      'GET /v1/mqd/erros/k1': { status: 404, corpo: { type: 'x', title: 'Não encontrado.', status: 404 } },
+      [`GET /v1/mqd/erros?${H1}`]: { corpo: { itens: [ERRO], proximoCursor: '1' } },
+      [`GET /v1/mqd/erros?${H1}&cursor=1`]: { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } },
+      [`GET /v1/mqd/erros/k1?${H1}`]: { status: 404, corpo: { type: 'x', title: 'Não encontrado.', status: 404 } },
     });
     const u = usuario();
     render(<ErrosDoMqd perfil={IGOR} />);
@@ -241,7 +306,8 @@ describe('T13 erros', () => {
   });
 
   it('MQD fora do ar na lista', async () => {
-    bffFalso({ 'GET /v1/mqd/erros': { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } } });
+    fixarAgora();
+    bffFalso({ [`GET /v1/mqd/erros?${H1}`]: { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } } });
     render(<ErrosDoMqd perfil={IGOR} />);
     expect(await screen.findByText('MQD fora.')).toBeInTheDocument();
   });
@@ -428,14 +494,15 @@ describe('T16 reprocessar', () => {
 
 describe('menu MQD no portal', () => {
   it('abre a prévia do IQD pelo menu', async () => {
+    fixarAgora();
     bffFalso({
       'GET /v1/eu': { corpo: EU_ENGENHARIA },
       'GET /v1/situacao': { corpo: SITUACAO },
       [`GET /v1/mqd/previa-iqd?mes=${MES}`]: { corpo: PREVIA },
       'GET /v1/mqd/saude': { corpo: SAUDE },
-      'GET /v1/mqd/conformidade?role=SERVER&granularidade=dia': { corpo: { itens: [] } },
-      [`GET /v1/mqd/instituicoes?mes=${MES}`]: { corpo: { itens: [] } },
-      'GET /v1/mqd/erros': { corpo: { itens: [] } },
+      [`GET /v1/mqd/conformidade?role=SERVER&${H1}&granularidade=minuto`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/instituicoes?${H1}`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/erros?${H1}`]: { corpo: { itens: [] } },
       'GET /v1/mqd/alertas?estado=aberto': { corpo: { itens: [] } },
       'GET /v1/mqd/retornos-oficiais': { corpo: { itens: [] } },
     });

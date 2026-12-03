@@ -69,7 +69,8 @@ export type EstadoDoPedido<T> =
   | { tipo: 'erro'; problema: Problema };
 
 /** Lê uma rota do BFF; com intervalo, atualiza sozinha (T00 e T30, a cada 30 s) e para ao fechar a tela. */
-export function useBff<T>(perfil: PerfilDeTeste, caminho: string | null, intervaloMs?: number) {
+/** `manter` deixa os dados na tela enquanto o caminho novo carrega (a atualização automática do seletor de período). */
+export function useBff<T>(perfil: PerfilDeTeste, caminho: string | null, intervaloMs?: number, manter = false) {
   const [estado, setEstado] = useState<EstadoDoPedido<T>>({ tipo: 'carregando' });
   const vivo = useRef(true);
 
@@ -85,7 +86,7 @@ export function useBff<T>(perfil: PerfilDeTeste, caminho: string | null, interva
 
   useEffect(() => {
     vivo.current = true;
-    setEstado({ tipo: 'carregando' });
+    setEstado((atual) => (manter && atual.tipo === 'pronto' ? atual : { tipo: 'carregando' }));
     void carregar();
     const relogio = intervaloMs ? setInterval(() => void carregar(), intervaloMs) : undefined;
     return () => {
@@ -94,7 +95,7 @@ export function useBff<T>(perfil: PerfilDeTeste, caminho: string | null, interva
         clearInterval(relogio);
       }
     };
-  }, [carregar, intervaloMs]);
+  }, [carregar, intervaloMs, manter]);
 
   return { estado, recarregar: carregar };
 }

@@ -13,6 +13,8 @@ test('Engenharia vê as outras instituições e o detalhe de um erro do MQD @col
   await expect(page.getByLabel('Saúde do Validador MQD')).toBeVisible();
 
   await menu.getByRole('button', { name: 'Outras instituições' }).click();
+  // O seletor abre na última 1 hora; 30 dias pegam a massa que já está no ambiente, e o período segue para os Erros.
+  await page.getByLabel('Período', { exact: true }).selectOption('30d');
   await expect(page.getByRole('table', { name: 'Instituições' })).toBeVisible();
 
   await menu.getByRole('button', { name: 'Erros' }).click();
@@ -26,6 +28,7 @@ test('Engenharia desce do banco com a pior nota até a resposta mascarada @colet
   await page.goto('/');
   await page.getByLabel('Perfil de teste').selectOption('engenharia');
   await page.getByRole('navigation', { name: 'Menu principal' }).getByRole('button', { name: 'Outras instituições' }).click();
+  await page.getByLabel('Período', { exact: true }).selectOption('30d');
   await page.getByRole('table', { name: 'Instituições' }).getByRole('button', { name: /^Investigar / }).first().click();
   await expect(page.getByRole('status', { name: 'Por que esta nota' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Trilha' })).toContainText('Outras instituições');

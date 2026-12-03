@@ -1,7 +1,8 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Carregando, Copiar, ProblemaNaTela, Semaforo, Topo, useBff, type EstadoDoPedido } from '../componentes/Basicos';
 import { diaEHora, milhar } from '../logica/datas';
-import { consulta, contraparte, corDoMqd, corDoNivel, indicePercentual, nomeDaFamilia, nomeDaOrigem, nomeDoGatilho, nomeDoMes } from '../logica/mqd';
+import { consulta, contraparte, corDoMqd, corDoNivel, indicePercentual, nomeDaFamilia, nomeDaOrigem, nomeDoGatilho } from '../logica/mqd';
+import { fraseDoPeriodo, mesmoPonto, resolucao, resolucoesPossiveis, rotuloDoPonto, type Granularidade } from '../logica/periodo';
 import type { PerfilDeTeste } from '../logica/perfis';
 import {
   LIMIARES_PADRAO,
@@ -10,7 +11,6 @@ import {
   explicacaoDoTipo,
   fraseDaNota,
   impacto,
-  periodoDoMes,
   referenciaDaRegra,
   situacaoDoErro,
   valorNoCaminho,
@@ -78,14 +78,16 @@ export function ComoLer() {
   );
 }
 
-/** A trilha do zoom: cada nível volta ao anterior com o mês e os filtros de cima. */
+type Janela = { de: string; ate: string };
+
+/** A trilha do zoom: cada nível volta ao anterior com o período e os filtros de cima. */
 function Trilha({ nivel, banco, ir }: { nivel: NivelDoZoom; banco: string; ir: (n: NivelDoZoom) => void }) {
   const passos: { rotulo: string; destino: NivelDoZoom | null }[] = [
-    { rotulo: 'Outras instituições', destino: { mes: nivel.mes } },
-    { rotulo: banco, destino: nivel.endpoint || nivel.erro ? { mes: nivel.mes, banco: nivel.banco } : null },
+    { rotulo: 'Outras instituições', destino: { periodo: nivel.periodo } },
+    { rotulo: banco, destino: nivel.endpoint || nivel.erro ? { periodo: nivel.periodo, banco: nivel.banco } : null },
   ];
   if (nivel.endpoint) {
-    passos.push({ rotulo: nivel.endpoint, destino: nivel.erro ? { mes: nivel.mes, banco: nivel.banco, endpoint: nivel.endpoint } : null });
+    passos.push({ rotulo: nivel.endpoint, destino: nivel.erro ? { periodo: nivel.periodo, banco: nivel.banco, endpoint: nivel.endpoint } : null });
   }
   if (nivel.erro) {
     passos.push({ rotulo: 'Erro', destino: null });
@@ -109,8 +111,8 @@ function Trilha({ nivel, banco, ir }: { nivel: NivelDoZoom; banco: string; ir: (
 }
 
 /** O zoom da T12: do banco até a resposta que derruba a nota, com os filtros no endereço. */
-export function ZoomDaInstituicao({ perfil, nivel, ir }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; ir: (n: NivelDoZoom) => void }) {
-  const instituicoes = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/instituicoes', { mes: nivel.mes }));
+export function ZoomDaInstituicao({ perfil, nivel, ir, janela, manter = false, seletor }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; ir: (n: NivelDoZoom) => void; janela: Janela; manter?: boolean; seletor?: ReactNode }) {
+  const instituicoes = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/instituicoes', janela), undefined, manter);
   const resumo = instituicoes.estado.tipo === 'pronto' ? instituicoes.estado.dados.itens.find((l) => l.contraparte === nivel.banco) : undefined;
   const limiares = (instituicoes.estado.tipo === 'pronto' && instituicoes.estado.dados.limiares) || LIMIARES_PADRAO;
   const nome = resumo ? contraparte(resumo) : nivel.banco!;
@@ -118,12 +120,13 @@ export function ZoomDaInstituicao({ perfil, nivel, ir }: { perfil: PerfilDeTeste
   return (
     <section>
       <Trilha nivel={nivel} banco={nome} ir={ir} />
+      {seletor}
       {nivel.erro ? (
-        <NivelDoErro perfil={perfil} nivel={nivel} banco={nome} />
+        <NivelDoErro perfil={perfil} nivel={nivel} banco={nome} janela={janela} />
       ) : nivel.endpoint ? (
-        <NivelDoEndpoint perfil={perfil} nivel={nivel} banco={nome} limiares={limiares} ir={ir} />
+        <NivelDoEndpoint perfil={perfil} nivel={nivel} banco={nome} limiares={limiares} ir={ir} janela={janela} manter={manter} />
       ) : (
-        <NivelDoBanco perfil={perfil} nivel={nivel} nome={nome} resumo={resumo} carregando={instituicoes.estado.tipo === 'carregando'} limiares={limiares} ir={ir} />
+        <NivelDoBanco perfil={perfil} nivel={nivel} nome={nome} resumo={resumo} carregando={instituicoes.estado.tipo === 'carregando'} limiares={limiares} ir={ir} janela={janela} manter={manter} />
       )}
     </section>
   );
@@ -142,17 +145,17 @@ function Nota({ linha, limiares }: { linha: LinhaDaNota; limiares: Limiares }) {
   );
 }
 
-function NivelDoBanco({ perfil, nivel, nome, resumo, carregando, limiares, ir }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; nome: string; resumo?: Linha; carregando: boolean; limiares: Limiares; ir: (n: NivelDoZoom) => void }) {
-  const periodo = periodoDoMes(nivel.mes);
-  const filtro = { role: 'CLIENT', contraparte: nivel.banco, ...periodo };
-  const familias = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/conformidade', { ...filtro, agrupar: 'familia' }));
-  const endpoints = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/conformidade', { ...filtro, agrupar: 'endpoint' }));
-  const erros = useBff<Lista<Erro>>(perfil, consulta('/v1/mqd/erros', { ...filtro, ordem: 'impacto', limite: '10' }));
-  const alertas = useBff<Lista<Alerta>>(perfil, consulta('/v1/mqd/alertas', { estado: 'aberto', contraparte: nivel.banco }));
+function NivelDoBanco({ perfil, nivel, nome, resumo, carregando, limiares, ir, janela, manter }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; nome: string; resumo?: Linha; carregando: boolean; limiares: Limiares; ir: (n: NivelDoZoom) => void; janela: Janela; manter: boolean }) {
+  const filtro = { role: 'CLIENT', contraparte: nivel.banco, ...janela };
+  const frase = fraseDoPeriodo(nivel.periodo);
+  const familias = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/conformidade', { ...filtro, agrupar: 'familia' }), undefined, manter);
+  const endpoints = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/conformidade', { ...filtro, agrupar: 'endpoint' }), undefined, manter);
+  const erros = useBff<Lista<Erro>>(perfil, consulta('/v1/mqd/erros', { ...filtro, ordem: 'impacto', limite: '10' }), undefined, manter);
+  const alertas = useBff<Lista<Alerta>>(perfil, consulta('/v1/mqd/alertas', { estado: 'aberto', contraparte: nivel.banco }), undefined, manter);
 
   return (
     <>
-      <Topo titulo={`MQD › ${nome}`} explicacao={`A qualidade dos dados que ${nome} entregou à instituição em ${nomeDoMes(nivel.mes)}: a nota, onde ela cai e o que mais a derruba.`} />
+      <Topo titulo={`MQD › ${nome}`} explicacao={`A qualidade dos dados que ${nome} entregou à instituição ${frase}: a nota, onde ela cai e o que mais a derruba.`} />
       <ComoLer />
       {carregando && <Carregando />}
       {resumo && (
@@ -166,10 +169,10 @@ function NivelDoBanco({ perfil, nivel, nome, resumo, carregando, limiares, ir }:
           <Nota linha={resumo} limiares={limiares} />
         </>
       )}
-      {!carregando && !resumo && <p className="vazio">Este banco não tem respostas validadas em {nomeDoMes(nivel.mes)}.</p>}
+      {!carregando && !resumo && <p className="vazio">Este banco não tem respostas validadas {frase}.</p>}
 
       <h2>O que mais derruba a nota</h2>
-      <p className="explicacao">Os erros do mês, do que mais respostas tirou da nota para o que menos tirou. Uma resposta com vários registros errados tira uma resposta só.</p>
+      <p className="explicacao">Os erros do período, do que mais respostas tirou da nota para o que menos tirou. Uma resposta com vários registros errados tira uma resposta só.</p>
       <ListaDeErros estado={erros.estado} abrir={(e) => ir({ ...nivel, endpoint: e.endpoint, erro: e.chave })} />
 
       <h2>Onde a nota cai</h2>
@@ -215,7 +218,7 @@ function TabelaDaNota({ estado, rotulo, primeira, abrir }: { estado: EstadoDoPed
   }
   const itens = [...estado.dados.itens].sort((a, b) => (a.ic ?? 2) - (b.ic ?? 2));
   if (itens.length === 0) {
-    return <p className="vazio">Sem respostas validadas no mês.</p>;
+    return <p className="vazio">Sem respostas validadas no período.</p>;
   }
   return (
     <table className="tabela" aria-label={rotulo}>
@@ -264,7 +267,7 @@ function ListaDeErros({ estado, abrir, comEndpoint = true }: { estado: EstadoDoP
     return <ProblemaNaTela problema={estado.problema} />;
   }
   if (estado.dados.itens.length === 0) {
-    return <p className="vazio">Nenhum erro no mês.</p>;
+    return <p className="vazio">Nenhum erro no período.</p>;
   }
   return (
     <table className="tabela" aria-label="Erros que derrubam a nota">
@@ -300,12 +303,13 @@ function ListaDeErros({ estado, abrir, comEndpoint = true }: { estado: EstadoDoP
   );
 }
 
-function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; banco: string; limiares: Limiares; ir: (n: NivelDoZoom) => void }) {
-  const periodo = periodoDoMes(nivel.mes);
-  const filtro = { role: 'CLIENT', contraparte: nivel.banco, endpoint: nivel.endpoint, ...periodo };
-  const [granularidade, setGranularidade] = useState<'dia' | 'hora'>('dia');
-  const serie = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/conformidade', { ...filtro, granularidade }));
-  const erros = useBff<Lista<Erro>>(perfil, consulta('/v1/mqd/erros', { ...filtro, ordem: 'impacto' }));
+function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir, janela, manter }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; banco: string; limiares: Limiares; ir: (n: NivelDoZoom) => void; janela: Janela; manter: boolean }) {
+  const filtro = { role: 'CLIENT', contraparte: nivel.banco, endpoint: nivel.endpoint, ...janela };
+  const [escolhida, setGranularidade] = useState<Granularidade | null>(null);
+  const possiveis = resolucoesPossiveis(janela.de, janela.ate);
+  const granularidade = escolhida && possiveis.includes(escolhida) ? escolhida : resolucao(janela.de, janela.ate);
+  const serie = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/conformidade', { ...filtro, granularidade }), undefined, manter);
+  const erros = useBff<Lista<Erro>>(perfil, consulta('/v1/mqd/erros', { ...filtro, ordem: 'impacto' }), undefined, manter);
   const primeiras = erros.estado.tipo === 'pronto' ? erros.estado.dados.itens.map((e) => e.primeiraVez).filter((x): x is string => Boolean(x)).sort() : [];
   const ultimas = erros.estado.tipo === 'pronto' ? erros.estado.dados.itens.map((e) => e.ultimaVez).filter((x): x is string => Boolean(x)).sort() : [];
   const inicio = primeiras[0];
@@ -314,16 +318,16 @@ function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir }: { perfil: Perfi
 
   return (
     <>
-      <Topo titulo={`MQD › ${banco} › endpoint`} explicacao={`${nivel.endpoint} em ${nomeDoMes(nivel.mes)}: desde quando a nota cai e quais erros a derrubam.`} />
+      <Topo titulo={`MQD › ${banco} › endpoint`} explicacao={`${nivel.endpoint} ${fraseDoPeriodo(nivel.periodo)}: desde quando a nota cai e quais erros a derrubam.`} />
       <div className="geral" role="status" aria-label="Quando começou">
-        <p>{inicio ? `Primeira ocorrência de erro no mês: ${diaEHora(inicio)}.` : 'Nenhum erro neste endpoint no mês.'}</p>
+        <p>{inicio ? `Primeira ocorrência de erro no período: ${diaEHora(inicio)}.` : 'Nenhum erro neste endpoint no período.'}</p>
         <p>
           <Semaforo cor={situacao.cor} palavra={situacao.texto} />
         </p>
       </div>
-      <h2>A nota ao longo do mês</h2>
+      <h2>A nota ao longo do período</h2>
       <div className="abas" role="tablist">
-        {(['dia', 'hora'] as const).map((g) => (
+        {possiveis.map((g) => (
           <button key={g} type="button" role="tab" aria-selected={g === granularidade} onClick={() => setGranularidade(g)}>
             Por {g}
           </button>
@@ -331,12 +335,12 @@ function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir }: { perfil: Perfi
       </div>
       {serie.estado.tipo === 'carregando' && <Carregando />}
       {serie.estado.tipo === 'erro' && <ProblemaNaTela problema={serie.estado.problema} />}
-      {serie.estado.tipo === 'pronto' && total.length === 0 && <p className="vazio">Sem respostas validadas no mês.</p>}
+      {serie.estado.tipo === 'pronto' && total.length === 0 && <p className="vazio">Sem respostas validadas no período.</p>}
       {total.length > 0 && (
-        <table className="tabela" aria-label="A nota ao longo do mês">
+        <table className="tabela" aria-label="A nota ao longo do período">
           <thead>
             <tr>
-              <th>{granularidade === 'dia' ? 'Dia (UTC)' : 'Hora (UTC)'}</th>
+              <th>{granularidade === 'dia' ? 'Dia (UTC)' : granularidade === 'hora' ? 'Hora' : 'Minuto'}</th>
               <th>IC</th>
               <th>Conformidade ampliada</th>
               <th>Validadas</th>
@@ -345,8 +349,8 @@ function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir }: { perfil: Perfi
           </thead>
           <tbody>
             {total.map((l) => {
-              const rotulo = l.periodo.slice(0, granularidade === 'dia' ? 10 : 16).replace('T', ' ');
-              const comeca = inicio !== undefined && inicio.slice(0, granularidade === 'dia' ? 10 : 13) === l.periodo.slice(0, granularidade === 'dia' ? 10 : 13);
+              const rotulo = rotuloDoPonto(l.periodo, granularidade);
+              const comeca = inicio !== undefined && mesmoPonto(inicio, l.periodo, granularidade);
               return (
                 <tr key={l.periodo} className={comeca ? 'marcada' : undefined}>
                   <td>
@@ -375,14 +379,14 @@ function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir }: { perfil: Perfi
   );
 }
 
-function NivelDoErro({ perfil, nivel, banco }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; banco: string }) {
-  const { estado } = useBff<Erro>(perfil, `/v1/mqd/erros/${encodeURIComponent(nivel.erro!)}`);
+function NivelDoErro({ perfil, nivel, banco, janela }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; banco: string; janela: Janela }) {
+  const { estado } = useBff<Erro>(perfil, consulta(`/v1/mqd/erros/${encodeURIComponent(nivel.erro!)}`, janela));
   const [fapi, setFapi] = useState<string | null>(null);
   if (estado.tipo === 'carregando') {
     return <Carregando />;
   }
   if (estado.tipo === 'erro') {
-    return <ProblemaNaTela problema={estado.problema} />;
+    return estado.problema.status === 404 ? <p className="vazio">Este erro não aconteceu {fraseDoPeriodo(nivel.periodo)}. Escolha um período maior para ver a evidência.</p> : <ProblemaNaTela problema={estado.problema} />;
   }
   const e = estado.dados;
   const situacao = situacaoDoErro(e.ultimaVez);

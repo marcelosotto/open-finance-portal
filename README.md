@@ -22,6 +22,9 @@ A `010-telas-do-mqd` desenha o menu MQD (T10 a T16) sobre o Validador MQD de ver
 outras instituições, erros com a evidência, alertas com reconhecimento, retorno oficial e reprocessamento.
 A `011-zoom-da-instituicao` abre cada banco da T12: a nota explicada, onde cai, desde quando, o erro e a resposta
 mascarada, com a trilha e os filtros no endereço.
+A `012-periodo-das-consultas` põe nas telas do MQD o seletor de período no padrão do CloudWatch e do Dynatrace:
+atalhos de 5 minutos a 30 dias, calendário, intervalo de data e hora, setas e atualização automática, abrindo na
+última 1 hora.
 
 ## Como rodar
 - Portões (tipos, testes de componente com cobertura e build), num contêiner do Node:
