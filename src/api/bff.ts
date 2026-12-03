@@ -10,14 +10,15 @@ export type Resposta<T> = { ok: true; dados: T; etag?: string } | { ok: false; p
  * Pedido ao BFF, sempre pelo próprio endereço do portal (/v1), com o perfil fixo de teste (RN05, ADR-010).
  * Erro vira o problem+json do BFF; sem resposta, o estado comum de módulo indisponível.
  */
-export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: { metodo?: 'GET' | 'POST' | 'PUT' | 'DELETE'; corpo?: unknown; cabecalhos?: Record<string, string> } = {}): Promise<Resposta<T>> {
+export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: { metodo?: 'GET' | 'POST' | 'PUT' | 'DELETE'; corpo?: unknown; cabecalhos?: Record<string, string>; formulario?: FormData } = {}): Promise<Resposta<T>> {
   const cabecalhos: Record<string, string> = {
     'X-Perfil-Teste': perfil.codigo,
     'X-Usuario-Teste': perfil.usuario,
     Accept: 'application/json, application/problem+json',
   };
   Object.assign(cabecalhos, opcoes.cabecalhos);
-  if (opcoes.corpo !== undefined) {
+  // Com formulário (o arquivo do retorno oficial do MQD), o navegador põe o Content-Type multipart com o limite.
+  if (opcoes.corpo !== undefined && opcoes.formulario === undefined) {
     cabecalhos['Content-Type'] = 'application/json';
   }
 
@@ -26,7 +27,7 @@ export async function pedir<T>(perfil: PerfilDeTeste, caminho: string, opcoes: {
     resposta = await fetch(caminho, {
       method: opcoes.metodo ?? 'GET',
       headers: cabecalhos,
-      body: opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo),
+      body: opcoes.formulario ?? (opcoes.corpo === undefined ? undefined : JSON.stringify(opcoes.corpo)),
     });
   } catch {
     return { ok: false, problema: { type: 'urn:portal:sem-resposta', title: SEM_RESPOSTA, status: 0 } };

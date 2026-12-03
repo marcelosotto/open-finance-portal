@@ -12,6 +12,7 @@ import { Auditoria } from './telas/Simulador';
 import { BancosSimulados, CenariosDoSimulador, PerfisDoSimulador } from './telas/SimuladorCadastros';
 import { MassaDoSimulador, ReceptorasDoSimulador } from './telas/SimuladorMassa';
 import { Situacao } from './telas/Situacao';
+import { AlertasDoMqd, ConformidadeDoMqd, ErrosDoMqd, OutrasInstituicoes, PreviaDoIqd, ReprocessarNoMqd, RetornoOficialDoMqd } from './telas/Mqd';
 
 const armazenamento = typeof window === 'undefined' ? undefined : window.localStorage;
 
@@ -82,6 +83,20 @@ function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; param
       return <Situacao perfil={perfil} engenharia={eu.perfis.includes('engenharia')} abrir={abrir} />;
     case 'T01':
       return <Busca perfil={perfil} />;
+    case 'T10':
+      return <PreviaDoIqd perfil={perfil} />;
+    case 'T11':
+      return <ConformidadeDoMqd perfil={perfil} />;
+    case 'T12':
+      return <OutrasInstituicoes perfil={perfil} />;
+    case 'T13':
+      return <ErrosDoMqd perfil={perfil} />;
+    case 'T14':
+      return <AlertasDoMqd perfil={perfil} podeReconhecer={acoesDaTela(codigo, eu.menus).includes('fazer')} />;
+    case 'T15':
+      return <RetornoOficialDoMqd perfil={perfil} />;
+    case 'T16':
+      return <ReprocessarNoMqd perfil={perfil} />;
     case 'T30':
       return (
         <SaudeDoColetor

@@ -17,7 +17,7 @@ export function bffFalso(rotas: Record<string, Resposta | ((pedido: PedidoFeito)
       url,
       metodo: init?.method ?? 'GET',
       cabecalhos: (init?.headers ?? {}) as Record<string, string>,
-      corpo: typeof init?.body === 'string' ? JSON.parse(init.body) : undefined,
+      corpo: typeof init?.body === 'string' ? JSON.parse(init.body) : init?.body instanceof FormData ? init.body : undefined,
     };
     pedidos.push(pedido);
     const regra = rotas[`${pedido.metodo} ${url}`];
@@ -58,7 +58,20 @@ export const EU_ENGENHARIA = {
   modoLocal: true,
   menus: [
     ...EU_ATENDIMENTO.menus,
-    { codigo: 'mqd', nome: 'MQD', telas: [{ codigo: 'T10', nome: 'Prévia do IQD', acoes: ['ver'] }] },
+    {
+      codigo: 'mqd',
+      nome: 'MQD',
+      telas: [
+        { codigo: 'T10', nome: 'Prévia do IQD', acoes: ['ver'] },
+        { codigo: 'T11', nome: 'Conformidade por endpoint', acoes: ['ver'] },
+        { codigo: 'T12', nome: 'Outras instituições', acoes: ['ver'] },
+        { codigo: 'T13', nome: 'Erros', acoes: ['ver'] },
+        { codigo: 'T14', nome: 'Alertas', acoes: ['ver', 'fazer'] },
+        { codigo: 'T15', nome: 'Retorno oficial', acoes: ['fazer'] },
+        { codigo: 'T16', nome: 'Reprocessar', acoes: ['fazer'] },
+        { codigo: 'T17', nome: 'Configuração do MQD', acoes: ['ver', 'alterar'] },
+      ],
+    },
     {
       codigo: 'coletor',
       nome: 'Coletor',

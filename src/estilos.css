@@ -101,7 +101,7 @@ button:focus-visible, input:focus-visible, select:focus-visible { outline: 2px s
 .acoes-da-linha { display: flex; gap: 6px; }
 .ficha { display: grid; grid-template-columns: max-content 1fr; gap: 4px 16px; margin: 0; }
 .ficha dt { color: var(--suave); }
-.ficha dd { margin: 0; }
+.ficha dd { margin: 0; overflow-wrap: anywhere; }
 .formulario.painel h3 { margin: 8px 0 0; font-size: 15px; }
 .banco-do-cliente h3 { margin: 8px 0 0; font-size: 17px; }
 .ficha.bloco { margin: 12px 0; }

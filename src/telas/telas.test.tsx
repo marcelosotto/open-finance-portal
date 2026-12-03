@@ -40,9 +40,9 @@ describe('casca e perfil (história 1)', () => {
   it('tela que o portal ainda não desenha', async () => {
     bffFalso({ 'GET /v1/eu': { corpo: EU_ENGENHARIA }, 'GET /v1/situacao': { corpo: SITUACAO } });
     render(<App />);
-    await usuario().click(await screen.findByText('Prévia do IQD'));
+    await usuario().click(await screen.findByText('Configuração do MQD'));
     expect(screen.getByText('Esta tela ainda não está disponível.')).toBeInTheDocument();
-    expect(window.location.hash).toBe('#T10');
+    expect(window.location.hash).toBe('#T17');
   });
 
   it('BFF fora do ar vira o estado comum com "Tentar de novo"', async () => {
