@@ -1,32 +1,55 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { pedir } from '../api/bff';
 import type { Fluxo, Problema, ResumoDosFluxos, SaudeDoColetor as Saude } from '../api/tipos';
 import { Carregando, PainelLateral, ProblemaNaTela, Semaforo, Topo, useBff } from '../componentes/Basicos';
-import { SEM_FILTRO, SITUACOES_DO_FLUXO, TIPOS_DE_COLETA, caminhoDaAgenda, dadosAte, desfecho, doTipo, falhasSeguidas, frequencia, nomeDoFluxo, proximaColeta, type FiltrosDaAgenda } from '../logica/agenda';
+import { DESFECHOS_DO_FILTRO, SITUACOES_DO_FLUXO, TIPOS_DE_COLETA, caminhoDaAgenda, dadosAte, desfecho, doTipo, falhasSeguidas, filtrosDaAgenda, frequencia, nomeDoFluxo, parametrosDaAgenda, proximaColeta, type FiltrosDaAgenda } from '../logica/agenda';
 import { atraso, diaEHora, haQuanto, horaComSegundos, milhar, percentual } from '../logica/datas';
 import { conferirMotivo } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
 import { FAMILIAS, PREFIXO_DA_TRANSMISSORA, caminhoDosFluxos, contagens, fraseDaReleitura, transmissoras, type ItemDoColetor } from '../logica/coletor';
 import { SELOS, cartaoDaReleitura, cartoes, fraseDoTopo, linhasPorTransmissora } from '../logica/saude';
 import { alternar, fraseDaReativacao } from '../logica/reativacao';
+import { nivelDosErros, type NivelDosErros } from '../logica/erros';
+import { ZoomDosErros } from './ErrosDaColeta';
 import { CampoDoMotivo, Recusa } from './Simulador';
 
 /** As explicações dos títulos da tabela da T30, ao passar o mouse. */
 const EXPLICACOES = {
-  transmissora: 'O banco de onde o Coletor busca os dados. Clique no nome para ver a agenda da coleta dele.',
+  transmissora: 'O banco de onde o Coletor busca os dados. Clique no nome para ver os erros da coleta dele.',
   situacao: 'Em dia: nada atrasado. Atenção: algum fluxo atrasado ou taxa de erro alta. Parado: há fluxos ativos e nenhum em dia.',
   ativos: 'Fluxos que o Coletor está coletando (sem os desligados, em quarentena ou bloqueados).',
   emDia: 'Fluxos ativos cuja próxima coleta ainda não passou da hora.',
-  atrasados: 'Fluxos ativos que já passaram da hora de coletar, e há quanto tempo espera o mais atrasado.',
+  atrasados: 'Fluxos ativos que já passaram da hora de coletar, e há quanto tempo espera o mais atrasado. Clique para ver a agenda.',
   ultimaColeta: 'Quando o Coletor coletou algum fluxo desta transmissora pela última vez.',
-  ultimaHora: 'Coletas da última hora que deram certo e as que deram erro.',
+  ultimaHora: 'Coletas da última hora que deram certo e as que deram erro. Clique para ver os erros.',
 };
 
 /**
  * T30 — Saúde do Coletor (C-05, C-10), atualizada a cada 30 segundos. Junta a saúde e o resumo dos fluxos pelo
- * organisationId; sem o resumo, mostra só o que a saúde manda e esconde as colunas que dependem dele.
+ * organisationId; sem o resumo, mostra só o que a saúde manda e esconde as colunas que dependem dele. O cartão das
+ * coletas, a coluna "Na última hora" e o nome do banco abrem o zoom dos erros ali mesmo, com o nível no endereço.
  */
-export function SaudeDoColetor({ perfil, abrirAgenda }: { perfil: PerfilDeTeste; abrirAgenda?: (organisationId: string) => void }) {
+export function SaudeDoColetor({
+  perfil,
+  abrirAgenda,
+  parametros = {},
+  ir,
+  verFluxos = false,
+}: {
+  perfil: PerfilDeTeste;
+  abrirAgenda?: (parametros: Record<string, string>) => void;
+  parametros?: Record<string, string>;
+  ir?: (nivel: NivelDosErros | null) => void;
+  verFluxos?: boolean;
+}) {
+  const nivel = ir ? nivelDosErros(parametros) : null;
+  if (nivel && ir) {
+    return <ZoomDosErros perfil={perfil} nivel={nivel} ir={ir} verFluxos={verFluxos} abrirAgenda={abrirAgenda} />;
+  }
+  return <PainelDaSaudeComDados perfil={perfil} abrirAgenda={abrirAgenda} abrirErros={ir ? (banco) => ir(banco ? { horas: 1, banco } : { horas: 1 }) : undefined} />;
+}
+
+function PainelDaSaudeComDados({ perfil, abrirAgenda, abrirErros }: { perfil: PerfilDeTeste; abrirAgenda?: (parametros: Record<string, string>) => void; abrirErros?: (banco?: string) => void }) {
   const { estado, recarregar } = useBff<Saude>(perfil, '/v1/coletor/saude', 30_000);
   const doResumo = useBff<ResumoDosFluxos>(perfil, '/v1/coletor/fluxos/resumo', 30_000);
   const resumo = doResumo.estado.tipo === 'pronto' ? doResumo.estado.dados : null;
@@ -42,12 +65,12 @@ export function SaudeDoColetor({ perfil, abrirAgenda }: { perfil: PerfilDeTeste;
       />
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && <PainelDaSaude saude={estado.dados} resumo={resumo} resumoFaltando={doResumo.estado.tipo === 'erro'} abrirAgenda={abrirAgenda} />}
+      {estado.tipo === 'pronto' && <PainelDaSaude saude={estado.dados} resumo={resumo} resumoFaltando={doResumo.estado.tipo === 'erro'} abrirAgenda={abrirAgenda} abrirErros={abrirErros} />}
     </section>
   );
 }
 
-function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda }: { saude: Saude; resumo: ResumoDosFluxos | null; resumoFaltando: boolean; abrirAgenda?: (organisationId: string) => void }) {
+function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda, abrirErros }: { saude: Saude; resumo: ResumoDosFluxos | null; resumoFaltando: boolean; abrirAgenda?: (parametros: Record<string, string>) => void; abrirErros?: (banco?: string) => void }) {
   const agora = saude.atualizadoEm ?? new Date().toISOString();
   const linhas = linhasPorTransmissora(saude.transmissoras, resumo);
   const numeros = cartoes(linhas, resumo);
@@ -78,6 +101,11 @@ function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda }: { saude: 
           <p className="nota">
             {milhar(numeros.ok)} deram certo · {milhar(numeros.erro)} com erro
           </p>
+          {abrirErros && (
+            <button type="button" className="link" onClick={() => abrirErros()}>
+              Ver os erros
+            </button>
+          )}
         </article>
         <article className={`cartao borda-${lista.cor} ${lista.cor === 'vermelho' ? 'cor-fundo-vermelho' : ''}`} aria-label="Lista de consentimentos">
           <h2>Lista de consentimentos</h2>
@@ -121,8 +149,12 @@ function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda }: { saude: 
           {linhas.map((l) => (
             <tr key={l.organisationId ?? l.nome}>
               <th scope="row">
-                {abrirAgenda && l.organisationId ? (
-                  <button type="button" className="link" onClick={() => abrirAgenda(l.organisationId!)}>
+                {abrirErros && l.organisationId ? (
+                  <button type="button" className="link" title={`Ver os erros da coleta no ${l.nome}`} onClick={() => abrirErros(l.organisationId!)}>
+                    {l.nome}
+                  </button>
+                ) : abrirAgenda && l.organisationId ? (
+                  <button type="button" className="link" onClick={() => abrirAgenda({ transmissora: l.organisationId! })}>
                     {l.nome}
                   </button>
                 ) : (
@@ -134,9 +166,29 @@ function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda }: { saude: 
               </td>
               {comResumo && <td>{l.ativos === null ? '—' : milhar(l.ativos)}</td>}
               {comResumo && <td>{l.emDia === null ? '—' : milhar(l.emDia)}</td>}
-              <td>{l.vencidos > 0 ? `${milhar(l.vencidos)} · ${atraso(l.atrasoMinutos)}` : '0'}</td>
+              <td>
+                {l.vencidos > 0 && abrirAgenda && l.organisationId ? (
+                  <button type="button" className="link" aria-label={`Agenda dos atrasados do ${l.nome}`} onClick={() => abrirAgenda({ transmissora: l.organisationId!, atrasados: '1' })}>
+                    {`${milhar(l.vencidos)} · ${atraso(l.atrasoMinutos)}`}
+                  </button>
+                ) : l.vencidos > 0 ? (
+                  `${milhar(l.vencidos)} · ${atraso(l.atrasoMinutos)}`
+                ) : (
+                  '0'
+                )}
+              </td>
               {comResumo && <td>{l.ultimaColetaEm ? haQuanto(l.ultimaColetaEm, agora) : '—'}</td>}
-              <td>{l.ultimaHora ? `${milhar(l.ultimaHora.ok)} ok · ${milhar(l.ultimaHora.erro)} ${l.ultimaHora.erro === 1 ? 'erro' : 'erros'}` : '—'}</td>
+              <td>
+                {l.ultimaHora && abrirErros && l.organisationId ? (
+                  <button type="button" className="link" aria-label={`Erros da última hora no ${l.nome}`} onClick={() => abrirErros(l.organisationId!)}>
+                    {`${milhar(l.ultimaHora.ok)} ok · ${milhar(l.ultimaHora.erro)} ${l.ultimaHora.erro === 1 ? 'erro' : 'erros'}`}
+                  </button>
+                ) : l.ultimaHora ? (
+                  `${milhar(l.ultimaHora.ok)} ok · ${milhar(l.ultimaHora.erro)} ${l.ultimaHora.erro === 1 ? 'erro' : 'erros'}`
+                ) : (
+                  '—'
+                )}
+              </td>
             </tr>
           ))}
         </tbody>
@@ -436,11 +488,19 @@ export function Fluxos({ perfil, podeReativar = false }: { perfil: PerfilDeTeste
 
 /**
  * T34 — Agenda da coleta: o que o Coletor coleta de cada consentimento, quando coletou e quando coleta de novo,
- * sempre ordenada pela próxima coleta. A transmissora pode chegar filtrada da T30.
+ * sempre ordenada pela próxima coleta. Os filtros ficam no endereço (#T34?transmissora=…&desfecho=com_falha), e a T30
+ * abre a agenda já filtrada.
  */
-export function AgendaDaColeta({ perfil, transmissora = '' }: { perfil: PerfilDeTeste; transmissora?: string }) {
-  const [filtros, setFiltros] = useState<FiltrosDaAgenda>({ ...SEM_FILTRO, transmissora });
-  const [texto, setTexto] = useState('');
+export function AgendaDaColeta({ perfil, parametros = {}, mudarEndereco }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; mudarEndereco?: (parametros: Record<string, string>) => void }) {
+  const [filtros, setFiltros] = useState<FiltrosDaAgenda>(() => filtrosDaAgenda(parametros));
+  const [texto, setTexto] = useState(filtros.busca);
+  // Voltar no navegador ou colar um link muda o endereço: os filtros seguem, sem pedir de novo o que já está na tela.
+  const doEndereco = JSON.stringify(filtrosDaAgenda(parametros));
+  useEffect(() => {
+    const lidos = JSON.parse(doEndereco) as FiltrosDaAgenda;
+    setFiltros((atuais) => (JSON.stringify(atuais) === doEndereco ? atuais : lidos));
+    setTexto(lidos.busca);
+  }, [doEndereco]);
   const caminho = caminhoDaAgenda(filtros);
   const { estado, recarregar } = useBff<{ itens: Fluxo[]; proximoCursor?: string | null }>(perfil, caminho);
   const resumo = useBff<ResumoDosFluxos>(perfil, '/v1/coletor/fluxos/resumo');
@@ -456,8 +516,10 @@ export function AgendaDaColeta({ perfil, transmissora = '' }: { perfil: PerfilDe
   }
 
   const filtrar = (novos: Partial<FiltrosDaAgenda>) => {
-    setFiltros({ ...filtros, ...novos });
+    const todos = { ...filtros, ...novos };
+    setFiltros(todos);
     setProblemaDaLista(null);
+    mudarEndereco?.(parametrosDaAgenda(todos));
   };
 
   const carregarMais = async () => {
@@ -503,6 +565,17 @@ export function AgendaDaColeta({ perfil, transmissora = '' }: { perfil: PerfilDe
             {SITUACOES_DO_FLUXO.map((s) => (
               <option key={s.estado} value={s.estado}>
                 {s.rotulo}
+              </option>
+            ))}
+          </select>
+        </label>
+        <label className="campo">
+          Último desfecho
+          <select value={filtros.desfecho} onChange={(e) => filtrar({ desfecho: e.target.value })}>
+            <option value="">Todos</option>
+            {DESFECHOS_DO_FILTRO.map((d) => (
+              <option key={d.valor} value={d.valor}>
+                {d.rotulo}
               </option>
             ))}
           </select>

@@ -5,6 +5,7 @@ import { Casca } from './componentes/Casca';
 import { Carregando, ProblemaNaTela } from './componentes/Basicos';
 import { TELAS_PRONTAS, acoesDaTela, enderecoDaTela, lerEndereco, nomeDaTela, telaInicial } from './logica/menus';
 import { guardarPerfil, perfilGuardado, type PerfilDeTeste } from './logica/perfis';
+import { parametrosDosErros } from './logica/erros';
 import { Busca } from './telas/Busca';
 import { AgendaDaColeta, Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
 import { ConfiguracaoDoColetor, TransmissorasDoColetor } from './telas/ConfiguracaoDoColetor';
@@ -116,13 +117,16 @@ function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; param
       return (
         <SaudeDoColetor
           perfil={perfil}
-          abrirAgenda={acoesDaTela('T34', eu.menus).length > 0 ? (organisationId) => abrir('T34', { transmissora: organisationId }) : undefined}
+          abrirAgenda={acoesDaTela('T34', eu.menus).length > 0 ? (novos) => abrir('T34', novos) : undefined}
+          parametros={parametros}
+          ir={(nivel) => abrir('T30', nivel ? parametrosDosErros(nivel) : {})}
+          verFluxos={acoesDaTela('T34', eu.menus).length > 0}
         />
       );
     case 'T31':
       return <Fluxos perfil={perfil} podeReativar={acoesDaTela(codigo, eu.menus).includes('fazer')} />;
     case 'T34':
-      return <AgendaDaColeta key={parametros.transmissora ?? ''} perfil={perfil} transmissora={parametros.transmissora} />;
+      return <AgendaDaColeta perfil={perfil} parametros={parametros} mudarEndereco={(novos) => abrir('T34', novos)} />;
     case 'T40':
       return <BancosSimulados perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     case 'T41':

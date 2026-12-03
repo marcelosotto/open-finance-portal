@@ -59,6 +59,7 @@ const DESFECHOS: Record<string, { texto: string; cor: Cor }> = {
   parametro_invalido: { texto: 'parâmetro inválido', cor: 'vermelho' },
   recurso_indisponivel_temporario: { texto: 'recurso indisponível por enquanto', cor: 'amarelo' },
   recurso_indisponivel: { texto: 'recurso indisponível', cor: 'vermelho' },
+  em_preparacao: { texto: 'lista em preparação', cor: 'cinza' },
 };
 
 /** O último desfecho em palavras, com a cor: verde deu certo, amarelo passa sozinho, vermelho precisa de alguém. */
@@ -104,9 +105,46 @@ export interface FiltrosDaAgenda {
   estado: string;
   atrasados: boolean;
   busca: string;
+  /** O último desfecho: vazio (todos), "com_falha" (qualquer um sem sucesso) ou o código do desfecho. */
+  desfecho: string;
 }
 
-export const SEM_FILTRO: FiltrosDaAgenda = { transmissora: '', tipo: '', estado: '', atrasados: false, busca: '' };
+export const SEM_FILTRO: FiltrosDaAgenda = { transmissora: '', tipo: '', estado: '', atrasados: false, busca: '', desfecho: '' };
+
+/** As opções do filtro "Último desfecho" da T34: com falha e cada desfecho, em palavras. */
+export const DESFECHOS_DO_FILTRO: readonly { valor: string; rotulo: string }[] = [
+  { valor: 'com_falha', rotulo: 'Com falha (qualquer um sem sucesso)' },
+  ...Object.entries(DESFECHOS).map(([valor, d]) => ({ valor, rotulo: d.texto.charAt(0).toUpperCase() + d.texto.slice(1) })),
+];
+
+/** Os filtros da T34 a partir do endereço (#T34?transmissora=…&desfecho=…), para o link ir a outra pessoa. */
+export function filtrosDaAgenda(parametros: Record<string, string>): FiltrosDaAgenda {
+  return {
+    transmissora: parametros.transmissora ?? '',
+    tipo: parametros.tipo ?? '',
+    estado: parametros.estado ?? '',
+    atrasados: parametros.atrasados === '1',
+    busca: parametros.busca ?? '',
+    desfecho: parametros.desfecho ?? '',
+  };
+}
+
+/** Os parâmetros do endereço da T34: só os filtros preenchidos. */
+export function parametrosDaAgenda(filtros: FiltrosDaAgenda): Record<string, string> {
+  const parametros: Record<string, string> = {};
+  for (const campo of ['transmissora', 'tipo', 'estado', 'desfecho'] as const) {
+    if (filtros[campo]) {
+      parametros[campo] = filtros[campo];
+    }
+  }
+  if (filtros.atrasados) {
+    parametros.atrasados = '1';
+  }
+  if (filtros.busca.trim()) {
+    parametros.busca = filtros.busca.trim();
+  }
+  return parametros;
+}
 
 /**
  * O caminho da Agenda da coleta, sempre ordenado pela próxima coleta. A busca vira consentId quando começa com
@@ -126,6 +164,11 @@ export function caminhoDaAgenda(filtros: FiltrosDaAgenda, cursor?: string | null
   }
   if (filtros.atrasados) {
     partes.push('atrasados=true');
+  }
+  if (filtros.desfecho === 'com_falha') {
+    partes.push('comFalha=true');
+  } else if (filtros.desfecho) {
+    juntar('desfecho', filtros.desfecho);
   }
   const busca = filtros.busca.trim();
   if (busca) {

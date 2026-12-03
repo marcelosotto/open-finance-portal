@@ -192,6 +192,83 @@ export interface Fluxo {
   dataCoberta?: string | null;
   proximoVencimento?: string | null;
   atrasoMinutos?: number | null;
+  /** Do zoom dos erros (spec 014). */
+  ultimoCorrelationId?: string | null;
+  ultimaFalhaEm?: string | null;
+  faltamParaQuarentena?: number | null;
+}
+
+/** Um erro do zoom (GET /v1/coletor/erros): transmissora é o nome cadastrado, organisationId o id. */
+export interface ItemDosErros {
+  organisationId: string;
+  transmissora: string;
+  familia: string;
+  fluxo: string;
+  endpoint: string | null;
+  desfecho: string;
+  codigo: string | null;
+  contaFalha: boolean;
+  ocorrencias: number;
+  coletasDoEndpoint: number;
+  fluxosAfetados: number;
+  ultimaEm: string | null;
+  aindaAcontecendo: boolean;
+  explicacao: string;
+  regra: string;
+}
+
+export interface ErrosDaColeta {
+  atualizadoEm: string;
+  de: string;
+  ate: string;
+  horas: number;
+  totais: { coletas: number; comFalha: number; semSucesso: number; taxaDeErro: number };
+  itens: ItemDosErros[];
+}
+
+export interface EvolucaoDosErros {
+  de: string;
+  ate: string;
+  horas: number;
+  itens: { hora: string; coletas: number; comFalha: number; ocorrencias: number }[];
+  inicioDoProblema: string | null;
+  comecouAntesDaJanela: boolean;
+  ultimaEm: string | null;
+  aindaAcontecendo: boolean;
+}
+
+export interface ChamadaQueFalhou {
+  metodo: string;
+  url: string;
+  endpoint: string | null;
+  status: number | null;
+  timeout: boolean;
+  fapiInteractionId: string;
+  fapiRecebido: string | null;
+  correlationId: string;
+  repeticoes: number;
+  inicioEm: string;
+  duracaoMs: number | null;
+  errosOficiais: string[];
+  corpo: string | null;
+  corpoTruncado: boolean;
+  motivoSemCorpo: string | null;
+}
+
+/** GET /v1/coletor/fluxos/falha: o fluxo e a última falha guardada nele (RN96 do Coletor). */
+export interface UltimaFalhaDoFluxo {
+  fluxoId: string;
+  transmissora: string;
+  organisationId: string;
+  consentId: string;
+  resourceId: string | null;
+  familia: string;
+  fluxo: string;
+  estado: string;
+  falhasSeguidas: number;
+  faltamParaQuarentena: number | null;
+  proximoVencimento: string | null;
+  ultimaFalha: { em: string; desfecho: string; codigo: string | null; explicacao: string; regra: string; chamada: ChamadaQueFalhou | null } | null;
 }
 
 /** Contagem dos fluxos por estado, no resumo (GET /v1/coletor/fluxos/resumo). */

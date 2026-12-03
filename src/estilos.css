@@ -195,3 +195,13 @@ pre.corpo { max-height: 360px; overflow: auto; background: var(--painel); border
 a.botao { display: inline-block; padding: 6px 12px; border: 1px solid var(--borda); border-radius: 4px; color: inherit; text-decoration: none; background: var(--painel); }
 .tabela td { overflow-wrap: anywhere; }
 .tabela td button { white-space: nowrap; overflow-wrap: normal; }
+
+/* Zoom dos erros da coleta (spec 014): a evolução por hora e o corpo devolvido pelo banco. */
+.evolucao { display: flex; align-items: flex-end; gap: 3px; height: 140px; margin: 12px 0 4px; padding: 0; list-style: none; border-bottom: 1px solid var(--borda); }
+.evolucao li { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; min-width: 10px; }
+.evolucao .coluna { position: relative; display: flex; flex-direction: column; justify-content: flex-end; width: 100%; background: var(--cinza-f); border-radius: 2px 2px 0 0; overflow: hidden; }
+.evolucao .parte-do-erro { display: block; width: 100%; background: var(--vermelho); }
+.evolucao .comeco .coluna { outline: 2px solid var(--amarelo); outline-offset: 1px; }
+.evolucao .rotulo { font-size: 10px; color: var(--suave); margin-top: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.tabela td small.explicacao { display: block; margin-top: 2px; }

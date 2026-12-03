@@ -152,28 +152,29 @@ describe('T30 saúde do Coletor com o resumo dos fluxos', () => {
     expect(document.body.textContent).not.toMatch(/undefined|NaN/);
   });
 
-  it('o nome da transmissora abre a agenda filtrada por ela', async () => {
-    const pedidos = bffFalso(rotas);
+  it('os atrasados abrem a agenda filtrada pela transmissora e pelos atrasados', async () => {
+    const pedidos = bffFalso({ ...rotas, [`GET ${AGENDA}&transmissora=${ALFA}&atrasados=true`]: { corpo: { itens: [FATURA], proximoCursor: null } } });
     render(<App />);
     const u = usuario();
     await u.click(await screen.findByText('Saúde'));
-    await u.click(await screen.findByRole('button', { name: 'Banco Alfa' }));
+    await u.click(await screen.findByRole('button', { name: 'Agenda dos atrasados do Banco Alfa' }));
     expect(await screen.findByRole('heading', { name: 'Coletor › Agenda da coleta' })).toBeInTheDocument();
     expect(await screen.findByText('urn:c:1')).toBeInTheDocument();
     expect(screen.queryByText('urn:c:2')).toBeNull();
-    expect(pedidos.some((p) => p.url === `${AGENDA}&transmissora=${ALFA}`)).toBe(true);
-    expect(window.location.hash).toBe(`#T34?transmissora=${ALFA}`);
+    expect(pedidos.some((p) => p.url === `${AGENDA}&transmissora=${ALFA}&atrasados=true`)).toBe(true);
+    expect(window.location.hash).toBe(`#T34?transmissora=${ALFA}&atrasados=1`);
     expect(screen.getByLabelText('Transmissora')).toHaveValue(ALFA);
+    expect(screen.getByRole('button', { name: 'Só atrasados' })).toHaveAttribute('aria-pressed', 'true');
   });
 
-  it('sem a T34 no menu, o nome da transmissora não é link', async () => {
+  it('sem a T34 no menu, o nome da transmissora abre os erros e o atraso não é link', async () => {
     const eu = { ...EU_ENGENHARIA, menus: [{ codigo: 'coletor', nome: 'Coletor', telas: [{ codigo: 'T30', nome: 'Saúde', acoes: ['ver'] }] }] };
     bffFalso({ ...rotas, 'GET /v1/eu': { corpo: eu } });
     render(<App />);
     await usuario().click(await screen.findByText('Saúde'));
     const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
-    expect(within(tabela).getByRole('rowheader', { name: 'Banco Alfa' })).toBeInTheDocument();
-    expect(within(tabela).queryByRole('button')).toBeNull();
+    expect(within(tabela).getByRole('button', { name: 'Banco Alfa' })).toBeInTheDocument();
+    expect(within(tabela).queryByRole('button', { name: /Agenda dos atrasados/ })).toBeNull();
   });
 });
 

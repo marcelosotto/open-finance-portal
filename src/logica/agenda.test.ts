@@ -64,7 +64,7 @@ describe('Agenda da coleta (T34)', () => {
 
   it('caminho sempre pela próxima coleta, com os filtros e o cursor', () => {
     expect(caminhoDaAgenda(SEM_FILTRO)).toBe('/v1/coletor/fluxos?ordem=proximaColeta');
-    expect(caminhoDaAgenda({ transmissora: 'org 1', tipo: 'cartao:faturas', estado: 'ativo', atrasados: true, busca: ' urn:c:1 ' }, 'c2')).toBe(
+    expect(caminhoDaAgenda({ transmissora: 'org 1', tipo: 'cartao:faturas', estado: 'ativo', atrasados: true, busca: ' urn:c:1 ', desfecho: '' }, 'c2')).toBe(
       '/v1/coletor/fluxos?ordem=proximaColeta&estado=ativo&transmissora=org%201&familia=cartao&atrasados=true&consentId=urn%3Ac%3A1&cursor=c2',
     );
     expect(caminhoDaAgenda({ ...SEM_FILTRO, busca: 'conta-9' })).toBe('/v1/coletor/fluxos?ordem=proximaColeta&resourceId=conta-9');
