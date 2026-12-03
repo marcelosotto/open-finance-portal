@@ -21,6 +21,7 @@ import {
   parametrosDosErros,
   parteDasColetas,
   rotuloDoErro,
+  semErrosNoAmbiente,
   situacaoDoErro,
   subir,
 } from './erros';
@@ -178,6 +179,12 @@ describe('zoom dos erros da coleta (T30)', () => {
     expect(motivoSemCorpo(null)).toBe('O corpo não foi guardado.');
     expect(corpoLegivel('{"errors":[{"code":"X"}]}')).toBe('{\n  "errors": [\n    {\n      "code": "X"\n    }\n  ]\n}');
     expect(corpoLegivel('não é json')).toBe('não é json');
+  });
+
+  it('reconhece os erros indisponíveis neste ambiente', () => {
+    expect(semErrosNoAmbiente({ status: 503, type: 'urn:backoffice:sem-erros-da-coleta' })).toBe(true);
+    expect(semErrosNoAmbiente({ status: 503, type: 'urn:backoffice:modulo-indisponivel' })).toBe(false);
+    expect(semErrosNoAmbiente({ status: 404, type: 'urn:backoffice:sem-erros-da-coleta' })).toBe(false);
   });
 
   it('a agenda guarda os filtros no endereço e filtra pelo último desfecho', () => {

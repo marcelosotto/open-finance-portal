@@ -284,6 +284,23 @@ describe('zoom dos erros da coleta na Saúde (T30)', () => {
     expect(await screen.findByText('O fluxo não existe.')).toBeInTheDocument();
   });
 
+  it('onde a base de transações do Coletor está desligada, diz que os erros não estão disponíveis', async () => {
+    window.location.hash = '#T30?erros=1';
+    const sem = { type: 'urn:backoffice:sem-erros-da-coleta', title: 'Os erros da coleta não estão disponíveis neste ambiente.', status: 503 };
+    bffFalso({ ...rotas, 'GET /v1/coletor/erros': { status: 503, corpo: sem } });
+    render(<App />);
+    const aviso = await screen.findByRole('status', { name: 'Erros indisponíveis' });
+    expect(aviso).toHaveTextContent('Os erros da coleta não estão disponíveis neste ambiente.');
+    expect(screen.queryByRole('button', { name: 'Tentar de novo' })).toBeNull();
+  });
+
+  it('o Coletor fora do ar ainda oferece tentar de novo', async () => {
+    window.location.hash = '#T30?erros=1';
+    bffFalso({ ...rotas, 'GET /v1/coletor/erros': { status: 503, corpo: { type: 'urn:backoffice:modulo-indisponivel', title: 'Não conseguimos carregar esta tela agora.', status: 503 } } });
+    render(<App />);
+    expect(await screen.findByRole('button', { name: 'Tentar de novo' })).toBeInTheDocument();
+  });
+
   it('sem erro na janela, diz que não houve', async () => {
     window.location.hash = '#T30?erros=1';
     bffFalso({ ...rotas, 'GET /v1/coletor/erros': { corpo: { ...ERROS, totais: totais(10, 0, 0), itens: [] } } });

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { pedir } from '../api/bff';
 import type { ErrosDaColeta, EvolucaoDosErros, Fluxo, ItemDosErros, Problema, ResumoDosFluxos, UltimaFalhaDoFluxo } from '../api/tipos';
-import { Carregando, Copiar, ProblemaNaTela, Semaforo, Topo, useBff } from '../componentes/Basicos';
+import { Carregando, Copiar, ProblemaNaTela as ProblemaComum, Semaforo, Topo, useBff } from '../componentes/Basicos';
 import { desfecho, falhasSeguidas, nomeDoFluxo } from '../logica/agenda';
 import { diaEHora, milhar, percentual } from '../logica/datas';
 import {
@@ -23,6 +23,7 @@ import {
   ondeFalhou,
   parteDasColetas,
   rotuloDoErro,
+  semErrosNoAmbiente,
   situacaoDoErro,
   subir,
   type ErroAgrupado,
@@ -31,6 +32,22 @@ import {
 import type { PerfilDeTeste } from '../logica/perfis';
 
 type Ir = (nivel: NivelDosErros | null) => void;
+
+/**
+ * O erro de um pedido do zoom. Onde a base de transações do Coletor está desligada (produção, até o jurídico), o BFF diz
+ * que os erros não estão disponíveis neste ambiente: um aviso, sem "Tentar de novo" (ADR-012 do Coletor).
+ */
+function ProblemaNaTela({ problema, tentar }: { problema: Problema; tentar?: () => void }) {
+  if (semErrosNoAmbiente(problema)) {
+    return (
+      <div className="aviso neutro" role="status" aria-label="Erros indisponíveis">
+        <p>{problema.title}</p>
+        <p className="explicacao">Os erros e as chamadas ficam na base de transações do Coletor, que está desligada neste ambiente.</p>
+      </div>
+    );
+  }
+  return <ProblemaComum problema={problema} tentar={tentar} />;
+}
 
 const janelaEmPalavras = (horas: number) => (horas === 1 ? 'na última hora' : `nas últimas ${horas} horas`);
 

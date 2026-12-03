@@ -26,6 +26,10 @@ deste portal.
   abre em 24 h.
 - Q: Com todos os bancos, uma linha por banco? → A: não: o mesmo erro no mesmo endpoint junta os bancos ("2 bancos"), na
   ordem de quantas vezes aconteceu. Se só um banco tem o erro, "Investigar" já filtra por ele.
+- Q: E onde a base de transações do Coletor está desligada (produção, até o jurídico)? → A: decisão do usuário: os erros e
+  as chamadas são volume e ficam no ClickHouse do Coletor, com a mesma chave da base (ADR-012 do Coletor). Desligada, o
+  BFF responde 503 com "Os erros da coleta não estão disponíveis neste ambiente.", e a tela mostra esse aviso, sem
+  "Tentar de novo". O Coletor fora do ar continua com o erro comum e o botão.
 - Q: Quem vê os fluxos e a chamada? → A: quem vê a Agenda (T34), porque as rotas são técnicas (Engenharia). Os outros
   param na evolução, com a nota "A lista de fluxos é da Engenharia."
 

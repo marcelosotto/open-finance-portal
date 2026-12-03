@@ -1,4 +1,4 @@
-import type { Cor, EvolucaoDosErros, ItemDosErros } from '../api/tipos';
+import type { Cor, EvolucaoDosErros, ItemDosErros, Problema } from '../api/tipos';
 import { desfecho, nomeDoFluxo } from './agenda';
 import { diaEHora, milhar } from './datas';
 
@@ -294,4 +294,9 @@ export function corpoLegivel(corpo: string): string {
   } catch {
     return corpo;
   }
+}
+
+/** Se o BFF disse que os erros da coleta não estão disponíveis neste ambiente (a base de transações do Coletor desligada). */
+export function semErrosNoAmbiente(problema: Pick<Problema, 'type' | 'status'>): boolean {
+  return problema.status === 503 && problema.type === 'urn:backoffice:sem-erros-da-coleta';
 }
