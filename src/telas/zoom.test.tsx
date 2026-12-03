@@ -4,7 +4,8 @@ import { describe, expect, it } from 'vitest';
 import { App } from '../App';
 import { PERFIS } from '../logica/perfis';
 import { EU_ENGENHARIA, SITUACAO, bffFalso } from '../testes/bffFalso';
-import { OutrasInstituicoes } from './Mqd';
+import { lerPeriodo } from '../logica/periodo';
+import { OutrasInstituicoes, PreviaDoIqd } from './Mqd';
 
 const IGOR = PERFIS[1]!;
 const BETA = '86ea8fa2-e2b9-4b43-953b-ae3639e33fa1';
@@ -208,5 +209,59 @@ describe('zoom da instituição (T12)', () => {
       window.dispatchEvent(new HashChangeEvent('hashchange'));
     });
     expect(await screen.findByRole('table', { name: 'Instituições' })).toBeInTheDocument();
+  });
+
+  it('zoom da própria instituição: da família da prévia do IQD até a resposta, no papel SERVER', async () => {
+    const SERVIDOR = `role=SERVER&familia=accounts&de=${DE}&ate=${ATE}`;
+    const NOSSO = { ...ERRO, role: 'SERVER', contraparte: 'aaaaaaaa-1111-4111-8111-111111111111', contraparteNome: null };
+    const mes = new Date().toISOString().slice(0, 7);
+    const pedidos = bffFalso({
+      [`GET /v1/mqd/conformidade?${SERVIDOR}&agrupar=familia`]: { corpo: { itens: [linha({ role: 'SERVER', family: 'accounts', ic: 0.9 })], limiares: LIMIARES } },
+      [`GET /v1/mqd/conformidade?${SERVIDOR}&agrupar=endpoint`]: { corpo: { itens: [linha({ role: 'SERVER', endpoint: ENDPOINT })] } },
+      [`GET /v1/mqd/erros?role=SERVER&de=${DE}&ate=${ATE}&ordem=impacto&limite=200`]: {
+        corpo: { itens: [NOSSO, { ...NOSSO, chave: 'k9', endpoint: '/open-banking/credit-cards-accounts/v2/accounts', campo: 'data.outro' }] },
+      },
+      [`GET /v1/mqd/conformidade?role=SERVER&endpoint=${encodeURIComponent(ENDPOINT)}&de=${DE}&ate=${ATE}&granularidade=dia`]: { corpo: { itens: [linha({ role: 'SERVER' })] } },
+      [`GET /v1/mqd/erros?role=SERVER&endpoint=${encodeURIComponent(ENDPOINT)}&de=${DE}&ate=${ATE}&ordem=impacto`]: { corpo: { itens: [NOSSO] } },
+      [`GET /v1/mqd/erros/k1?de=${DE}&ate=${ATE}`]: { corpo: { ...NOSSO, interacoesPorHora: [{ hora: '2026-12-03T12:00:00.000Z', fapiInteractionIds: ['f-1'] }] } },
+      'GET /v1/engenharia/chamadas/f-1/corpo?role=SERVER': { corpo: { fapiInteractionId: 'f-1', destaques: ['/data/0/creditDebitType'], corpo: { data: [{ creditDebitType: 'X' }] } } },
+      [`GET /v1/mqd/previa-iqd?mes=${mes}`]: { corpo: { mes, iqd: 0.9, classificacao: 'CONFORME', familias: [{ family: 'accounts', ic: 0.9, classificacao: 'CONFORME' }] } },
+      'GET /v1/mqd/saude': { corpo: {} },
+    });
+    const u = usuario();
+    render(<PreviaDoIqd perfil={IGOR} parametros={{ ...PERIODO, familia: 'accounts' }} />);
+    expect(await screen.findByRole('heading', { name: 'MQD › Contas' })).toBeInTheDocument();
+    expect(await screen.findByRole('status', { name: 'Por que esta nota' })).toHaveTextContent('O IC está em 90,0%, abaixo do limiar oficial de 95,0%.');
+    const erros = await screen.findByRole('table', { name: 'Erros que derrubam a nota' });
+    expect(within(erros).getByText('data.creditDebitType')).toBeInTheDocument();
+    expect(within(erros).queryByText('data.outro')).toBeNull();
+    expect(await screen.findByRole('table', { name: 'Por endpoint' })).toHaveTextContent(ENDPOINT);
+
+    await u.click(screen.getByRole('button', { name: `Abrir ${ENDPOINT}` }));
+    expect(await screen.findByRole('heading', { name: 'MQD › Contas › endpoint' })).toBeInTheDocument();
+    await u.click(await screen.findByRole('button', { name: 'Investigar data.creditDebitType (enum)' }));
+    expect(await screen.findByRole('heading', { name: 'MQD › A própria instituição › data.creditDebitType' })).toBeInTheDocument();
+    await u.click(screen.getByRole('button', { name: 'Ver a resposta f-1' }));
+    expect(await screen.findByRole('region', { name: 'A resposta mascarada' })).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url === '/v1/engenharia/chamadas/f-1/corpo?role=SERVER')).toBe(true);
+
+    await u.click(within(screen.getByRole('navigation', { name: 'Trilha' })).getByRole('button', { name: 'Contas' }));
+    expect(await screen.findByRole('heading', { name: 'MQD › Contas' })).toBeInTheDocument();
+    await u.click(within(screen.getByRole('navigation', { name: 'Trilha' })).getByRole('button', { name: 'Prévia do IQD' }));
+    expect(await screen.findByRole('heading', { name: 'MQD › Prévia do IQD' })).toBeInTheDocument();
+
+    // Da prévia, "Investigar" abre a família no mês da prévia.
+    const doMes = lerPeriodo({ mes }) as { de: string; ate: string };
+    const MES_SERVIDOR = `role=SERVER&familia=accounts&de=${encodeURIComponent(doMes.de)}&ate=${encodeURIComponent(doMes.ate)}`;
+    bffFalso({
+      [`GET /v1/mqd/previa-iqd?mes=${mes}`]: { corpo: { mes, iqd: 0.9, classificacao: 'CONFORME', familias: [{ family: 'accounts', ic: 0.9, classificacao: 'CONFORME' }] } },
+      'GET /v1/mqd/saude': { corpo: {} },
+      [`GET /v1/mqd/conformidade?${MES_SERVIDOR}&agrupar=familia`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/conformidade?${MES_SERVIDOR}&agrupar=endpoint`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/erros?role=SERVER&de=${encodeURIComponent(doMes.de)}&ate=${encodeURIComponent(doMes.ate)}&ordem=impacto&limite=200`]: { status: 503, corpo: { type: 'x', title: 'Erros fora.', status: 503 } },
+    });
+    await u.click(await screen.findByRole('button', { name: 'Investigar Contas' }));
+    expect(await screen.findByText(/Nenhuma resposta da própria instituição em Contas foi validada/)).toBeInTheDocument();
+    expect(await screen.findByText('Erros fora.')).toBeInTheDocument();
   });
 });

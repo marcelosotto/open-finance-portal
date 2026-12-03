@@ -99,7 +99,7 @@ function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; param
     case 'T01':
       return <Busca perfil={perfil} />;
     case 'T10':
-      return <PreviaDoIqd perfil={perfil} />;
+      return <PreviaDoIqd perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T10', novos)} />;
     case 'T11':
       return <ConformidadeDoMqd perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T11', novos)} />;
     case 'T12':

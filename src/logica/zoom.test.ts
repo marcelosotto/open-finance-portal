@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  daFamilia,
   diferencaDasRegras,
   evidenciaEmTexto,
   explicacaoDoTipo,
@@ -15,9 +16,11 @@ import {
 describe('zoom da instituição', () => {
   it('lê e escreve o nível do endereço, com o período sempre', () => {
     const umaHora = { tipo: 'atalho', codigo: '1h' } as const;
-    expect(nivelDoZoom({ periodo: '15m', banco: 'org', endpoint: '', erro: 'k' }, umaHora)).toEqual({ periodo: { tipo: 'atalho', codigo: '15m' }, banco: 'org', endpoint: undefined, erro: 'k' });
+    expect(nivelDoZoom({ periodo: '15m', banco: 'org', endpoint: '', erro: 'k' }, umaHora)).toEqual({ periodo: { tipo: 'atalho', codigo: '15m' }, familia: undefined, banco: 'org', endpoint: undefined, erro: 'k' });
+    expect(nivelDoZoom({ familia: 'accounts' }, umaHora).familia).toBe('accounts');
+    expect(parametrosDoZoom({ periodo: umaHora, familia: 'accounts' })).toEqual({ periodo: '1h', familia: 'accounts' });
     expect(nivelDoZoom({ mes: 'novembro' }, umaHora).periodo).toEqual(umaHora);
-    expect(nivelDoZoom({}, umaHora)).toEqual({ periodo: umaHora, banco: undefined, endpoint: undefined, erro: undefined });
+    expect(nivelDoZoom({}, umaHora)).toEqual({ periodo: umaHora, familia: undefined, banco: undefined, endpoint: undefined, erro: undefined });
     expect(parametrosDoZoom({ periodo: umaHora, banco: 'org', erro: 'k' })).toEqual({ periodo: '1h', banco: 'org', erro: 'k' });
     expect(parametrosDoZoom({ periodo: { tipo: 'intervalo', de: 'a', ate: 'b' } })).toEqual({ de: 'a', ate: 'b' });
   });
@@ -101,5 +104,12 @@ describe('zoom da instituição', () => {
     expect(vazio).toContain('Primeira vez: — · Última vez: —');
     expect(vazio).toContain('Respostas com o erro: 0');
     expect(vazio).toContain('x-fapi-interaction-id de exemplo: —');
+  });
+
+  it('diz se o endpoint é da família', () => {
+    expect(daFamilia('/open-banking/accounts/v2/accounts/{accountId}/transactions', 'accounts')).toBe(true);
+    expect(daFamilia('/open-banking/credit-cards-accounts/v2/accounts', 'accounts')).toBe(false);
+    expect(daFamilia(undefined, 'accounts')).toBe(false);
+    expect(daFamilia('/open-banking/accounts/v2/accounts', undefined)).toBe(false);
   });
 });

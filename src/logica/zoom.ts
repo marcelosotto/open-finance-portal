@@ -27,6 +27,8 @@ export interface LinhaDaNota {
 /** Os níveis do zoom, do banco até o erro, lidos do endereço (#T12?periodo=1h&banco=…&endpoint=…&erro=…). */
 export interface NivelDoZoom {
   periodo: Periodo;
+  /** No zoom da própria instituição (T10): a família da prévia do IQD. */
+  familia?: string;
   banco?: string;
   endpoint?: string;
   erro?: string;
@@ -35,6 +37,7 @@ export interface NivelDoZoom {
 export function nivelDoZoom(parametros: Record<string, string>, periodoPadrao: Periodo): NivelDoZoom {
   return {
     periodo: lerPeriodo(parametros) ?? periodoPadrao,
+    familia: parametros.familia || undefined,
     banco: parametros.banco || undefined,
     endpoint: parametros.endpoint || undefined,
     erro: parametros.erro || undefined,
@@ -44,7 +47,7 @@ export function nivelDoZoom(parametros: Record<string, string>, periodoPadrao: P
 /** Os parâmetros do endereço para um nível: só o que está preenchido, com o período sempre. */
 export function parametrosDoZoom(nivel: NivelDoZoom): Record<string, string> {
   const parametros: Record<string, string> = parametrosDoPeriodo(nivel.periodo);
-  for (const chave of ['banco', 'endpoint', 'erro'] as const) {
+  for (const chave of ['familia', 'banco', 'endpoint', 'erro'] as const) {
     if (nivel[chave]) {
       parametros[chave] = nivel[chave]!;
     }
@@ -199,4 +202,9 @@ export function evidenciaEmTexto(banco: string, erro: ErroDaEvidencia): string {
     `Respostas com o erro: ${erro.respostas ?? 0}`,
     `x-fapi-interaction-id de exemplo: ${ids.length > 0 ? ids.slice(0, 10).join(', ') : '—'}`,
   ].join('\n');
+}
+
+/** Se o endpoint é da família: o segmento depois de /open-banking (/open-banking/accounts/v2/...). */
+export function daFamilia(endpoint: string | null | undefined, familia: string | undefined): boolean {
+  return Boolean(familia) && (endpoint ?? '').split('/')[2] === familia;
 }

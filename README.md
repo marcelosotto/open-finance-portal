@@ -25,6 +25,8 @@ mascarada, com a trilha e os filtros no endereço.
 A `012-periodo-das-consultas` põe nas telas do MQD o seletor de período no padrão do CloudWatch e do Dynatrace:
 atalhos de 5 minutos a 30 dias, calendário, intervalo de data e hora, setas e atualização automática, abrindo na
 última 1 hora.
+A `013-zoom-da-propria-instituicao` abre, a partir de cada família da prévia do IQD (T10), o mesmo zoom da T12 para a
+própria instituição como transmissora: a família, o endpoint, o erro e a resposta mascarada.
 
 ## Como rodar
 - Portões (tipos, testes de componente com cobertura e build), num contêiner do Node:

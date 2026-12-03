@@ -28,7 +28,7 @@ import {
 import { MOTIVO_PADRAO, motivoParaEnviar } from '../logica/motivo';
 import type { PerfilDeTeste } from '../logica/perfis';
 import { Recusa } from './Simulador';
-import { ComoLer, ZoomDaInstituicao } from './ZoomDaInstituicao';
+import { ComoLer, ZoomDaInstituicao, ZoomDaPropria } from './ZoomDaInstituicao';
 import { nivelDoZoom, parametrosDoZoom, type NivelDoZoom } from '../logica/zoom';
 import { periodoGuardado, useSeletorDePeriodo } from '../componentes/SeletorDePeriodo';
 import { fraseDoPeriodo, lerPeriodo, parametrosDoPeriodo, resolucao, resolucoesPossiveis, rotuloDoPonto, type Granularidade, type Periodo } from '../logica/periodo';
@@ -153,8 +153,26 @@ function MotivoDaAcao({ motivo, mudar }: { motivo: string; mudar: (m: string) =>
   );
 }
 
-/** T10 — Prévia do IQD: como o IQD da instituição deve fechar no mês, com a saúde do Validador MQD. */
-export function PreviaDoIqd({ perfil }: { perfil: PerfilDeTeste }) {
+/**
+ * T10 — Prévia do IQD: como o IQD da instituição deve fechar no mês, com a saúde do Validador MQD. "Investigar" numa
+ * família abre o zoom da própria instituição (spec 013), no papel SERVER, com a família e o período no endereço.
+ */
+export function PreviaDoIqd({ perfil, parametros = {}, abrir }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; abrir?: (parametros: Record<string, string>) => void }) {
+  const [atuais, mudarParametros] = useParametros(parametros, abrir);
+  const nivel = nivelDoZoom(atuais, periodoGuardado());
+  const ir = (novo: NivelDoZoom) => mudarParametros(novo.familia ? parametrosDoZoom(novo) : {});
+  if (nivel.familia) {
+    return <ZoomDaPropriaComPeriodo perfil={perfil} nivel={nivel} ir={ir} />;
+  }
+  return <PreviaDoMes perfil={perfil} investigar={(mes, familia) => ir({ periodo: lerPeriodo({ mes })!, familia })} />;
+}
+
+function ZoomDaPropriaComPeriodo({ perfil, nivel, ir }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; ir: (n: NivelDoZoom) => void }) {
+  const { de, ate, manter, seletor } = useSeletorDePeriodo(nivel.periodo, (periodo: Periodo) => ir({ ...nivel, periodo }));
+  return <ZoomDaPropria perfil={perfil} nivel={nivel} ir={ir} janela={{ de, ate }} manter={manter} seletor={seletor} />;
+}
+
+function PreviaDoMes({ perfil, investigar }: { perfil: PerfilDeTeste; investigar: (mes: string, familia: string) => void }) {
   const [mes, setMes] = useState(mesCorrente());
   const previa = useBff<PreviaIqd>(perfil, consulta('/v1/mqd/previa-iqd', { mes }));
   const saude = useBff<SaudeDoMqd>(perfil, '/v1/mqd/saude');
@@ -173,7 +191,7 @@ export function PreviaDoIqd({ perfil }: { perfil: PerfilDeTeste }) {
       />
       {previa.estado.tipo === 'carregando' && <Carregando />}
       {previa.estado.tipo === 'erro' && <ProblemaNaTela problema={previa.estado.problema} tentar={() => void previa.recarregar()} />}
-      {previa.estado.tipo === 'pronto' && <Previa previa={previa.estado.dados} mes={mes} />}
+      {previa.estado.tipo === 'pronto' && <Previa previa={previa.estado.dados} mes={mes} investigar={(familia) => investigar(mes, familia)} />}
       <h2>Saúde do Validador MQD</h2>
       {saude.estado.tipo === 'carregando' && <Carregando />}
       {saude.estado.tipo === 'erro' && <ProblemaNaTela problema={saude.estado.problema} tentar={() => void saude.recarregar()} />}
@@ -191,7 +209,7 @@ export function PreviaDoIqd({ perfil }: { perfil: PerfilDeTeste }) {
   );
 }
 
-function Previa({ previa, mes }: { previa: PreviaIqd; mes: string }) {
+function Previa({ previa, mes, investigar }: { previa: PreviaIqd; mes: string; investigar: (familia: string) => void }) {
   const c = classificacao(previa.classificacao);
   return (
     <>
@@ -220,6 +238,7 @@ function Previa({ previa, mes }: { previa: PreviaIqd; mes: string }) {
               <th>IQF</th>
               <th>IA</th>
               <th>Classificação</th>
+              <th>Ações</th>
             </tr>
           </thead>
           <tbody>
@@ -235,6 +254,11 @@ function Previa({ previa, mes }: { previa: PreviaIqd; mes: string }) {
                   <td>{indicePercentual(f.ia)}</td>
                   <td>
                     <Semaforo cor={cf.cor} palavra={cf.texto} />
+                  </td>
+                  <td>
+                    <button type="button" aria-label={`Investigar ${nomeDaFamilia(f.family)}`} onClick={() => investigar(f.family)}>
+                      Investigar
+                    </button>
                   </td>
                 </tr>
               );

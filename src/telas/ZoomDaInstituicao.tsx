@@ -17,6 +17,7 @@ import {
   type ErroDaEvidencia,
   type Limiares,
   type LinhaDaNota,
+  daFamilia,
   type NivelDoZoom,
 } from '../logica/zoom';
 
@@ -80,6 +81,11 @@ export function ComoLer() {
 
 type Janela = { de: string; ate: string };
 
+/** O papel do zoom: a outra instituição como transmissora (CLIENT, T12) ou a própria instituição (SERVER, T10). */
+type Papel = 'CLIENT' | 'SERVER';
+
+const filtroDoPapel = (papel: Papel, nivel: NivelDoZoom) => (papel === 'CLIENT' ? { role: 'CLIENT', contraparte: nivel.banco } : { role: 'SERVER' });
+
 /** A trilha do zoom: cada nível volta ao anterior com o período e os filtros de cima. */
 function Trilha({ nivel, banco, ir }: { nivel: NivelDoZoom; banco: string; ir: (n: NivelDoZoom) => void }) {
   const passos: { rotulo: string; destino: NivelDoZoom | null }[] = [
@@ -122,9 +128,9 @@ export function ZoomDaInstituicao({ perfil, nivel, ir, janela, manter = false, s
       <Trilha nivel={nivel} banco={nome} ir={ir} />
       {seletor}
       {nivel.erro ? (
-        <NivelDoErro perfil={perfil} nivel={nivel} banco={nome} janela={janela} />
+        <NivelDoErro perfil={perfil} nivel={nivel} banco={nome} janela={janela} papel="CLIENT" />
       ) : nivel.endpoint ? (
-        <NivelDoEndpoint perfil={perfil} nivel={nivel} banco={nome} limiares={limiares} ir={ir} janela={janela} manter={manter} />
+        <NivelDoEndpoint perfil={perfil} nivel={nivel} banco={nome} limiares={limiares} ir={ir} janela={janela} manter={manter} papel="CLIENT" />
       ) : (
         <NivelDoBanco perfil={perfil} nivel={nivel} nome={nome} resumo={resumo} carregando={instituicoes.estado.tipo === 'carregando'} limiares={limiares} ir={ir} janela={janela} manter={manter} />
       )}
@@ -303,8 +309,8 @@ function ListaDeErros({ estado, abrir, comEndpoint = true }: { estado: EstadoDoP
   );
 }
 
-function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir, janela, manter }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; banco: string; limiares: Limiares; ir: (n: NivelDoZoom) => void; janela: Janela; manter: boolean }) {
-  const filtro = { role: 'CLIENT', contraparte: nivel.banco, endpoint: nivel.endpoint, ...janela };
+function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir, janela, manter, papel }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; banco: string; limiares: Limiares; ir: (n: NivelDoZoom) => void; janela: Janela; manter: boolean; papel: Papel }) {
+  const filtro = { ...filtroDoPapel(papel, nivel), endpoint: nivel.endpoint, ...janela };
   const [escolhida, setGranularidade] = useState<Granularidade | null>(null);
   const possiveis = resolucoesPossiveis(janela.de, janela.ate);
   const granularidade = escolhida && possiveis.includes(escolhida) ? escolhida : resolucao(janela.de, janela.ate);
@@ -379,7 +385,7 @@ function NivelDoEndpoint({ perfil, nivel, banco, limiares, ir, janela, manter }:
   );
 }
 
-function NivelDoErro({ perfil, nivel, banco, janela }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; banco: string; janela: Janela }) {
+function NivelDoErro({ perfil, nivel, banco, janela, papel }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; banco: string; janela: Janela; papel: Papel }) {
   const { estado } = useBff<Erro>(perfil, consulta(`/v1/mqd/erros/${encodeURIComponent(nivel.erro!)}`, janela));
   const [fapi, setFapi] = useState<string | null>(null);
   if (estado.tipo === 'carregando') {
@@ -452,7 +458,7 @@ function NivelDoErro({ perfil, nivel, banco, janela }: { perfil: PerfilDeTeste; 
                     <button type="button" aria-label={`${fapi === id ? 'Fechar' : 'Ver'} a resposta ${id}`} aria-expanded={fapi === id} onClick={() => setFapi(fapi === id ? null : id)}>
                       {fapi === id ? 'Fechar a resposta' : 'Ver a resposta'}
                     </button>
-                    {fapi === id && <RespostaMascarada perfil={perfil} fapi={id} />}
+                    {fapi === id && <RespostaMascarada perfil={perfil} fapi={id} papel={papel} />}
                   </li>
                 ))}
               </ul>
@@ -464,8 +470,8 @@ function NivelDoErro({ perfil, nivel, banco, janela }: { perfil: PerfilDeTeste; 
   );
 }
 
-function RespostaMascarada({ perfil, fapi }: { perfil: PerfilDeTeste; fapi: string }) {
-  const { estado } = useBff<Corpo>(perfil, `/v1/engenharia/chamadas/${encodeURIComponent(fapi)}/corpo?role=CLIENT`);
+function RespostaMascarada({ perfil, fapi, papel }: { perfil: PerfilDeTeste; fapi: string; papel: Papel }) {
+  const { estado } = useBff<Corpo>(perfil, `/v1/engenharia/chamadas/${encodeURIComponent(fapi)}/corpo?role=${papel}`);
   return (
     <section aria-label="A resposta mascarada" className="embutido">
       <h3>A resposta {fapi}</h3>
@@ -485,5 +491,92 @@ function RespostaMascarada({ perfil, fapi }: { perfil: PerfilDeTeste; fapi: stri
         </>
       )}
     </section>
+  );
+}
+
+/** O nome da própria instituição nas telas e na evidência. */
+export const NOME_DA_PROPRIA = 'A própria instituição';
+
+/**
+ * O zoom da T10 (spec 013 do portal): da família da prévia do IQD até a resposta que derruba a nota, no papel
+ * SERVER, com os mesmos níveis do zoom da T12.
+ */
+export function ZoomDaPropria({ perfil, nivel, ir, janela, manter = false, seletor }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; ir: (n: NivelDoZoom) => void; janela: Janela; manter?: boolean; seletor?: ReactNode }) {
+  const familia = nomeDaFamilia(nivel.familia);
+  const passos: { rotulo: string; destino: NivelDoZoom | null }[] = [
+    { rotulo: 'Prévia do IQD', destino: { periodo: nivel.periodo } },
+    { rotulo: familia, destino: nivel.endpoint || nivel.erro ? { periodo: nivel.periodo, familia: nivel.familia } : null },
+  ];
+  if (nivel.endpoint) {
+    passos.push({ rotulo: nivel.endpoint, destino: nivel.erro ? { periodo: nivel.periodo, familia: nivel.familia, endpoint: nivel.endpoint } : null });
+  }
+  if (nivel.erro) {
+    passos.push({ rotulo: 'Erro', destino: null });
+  }
+  const resumo = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/conformidade', { role: 'SERVER', familia: nivel.familia, ...janela, agrupar: 'familia' }), undefined, manter);
+  const limiares = (resumo.estado.tipo === 'pronto' && resumo.estado.dados.limiares) || LIMIARES_PADRAO;
+  return (
+    <section>
+      <nav aria-label="Trilha" className="trilha">
+        {passos.map((p, i) => (
+          <span key={p.rotulo}>
+            {i > 0 && ' › '}
+            {p.destino ? (
+              <button type="button" className="link" onClick={() => ir(p.destino!)}>
+                {p.rotulo}
+              </button>
+            ) : (
+              <strong aria-current="page">{p.rotulo}</strong>
+            )}
+          </span>
+        ))}
+      </nav>
+      {seletor}
+      {nivel.erro ? (
+        <NivelDoErro perfil={perfil} nivel={nivel} banco={NOME_DA_PROPRIA} janela={janela} papel="SERVER" />
+      ) : nivel.endpoint ? (
+        <NivelDoEndpoint perfil={perfil} nivel={nivel} banco={familia} limiares={limiares} ir={ir} janela={janela} manter={manter} papel="SERVER" />
+      ) : (
+        <NivelDaFamilia perfil={perfil} nivel={nivel} familia={familia} resumo={resumo.estado} limiares={limiares} ir={ir} janela={janela} manter={manter} />
+      )}
+    </section>
+  );
+}
+
+function NivelDaFamilia({ perfil, nivel, familia, resumo, limiares, ir, janela, manter }: { perfil: PerfilDeTeste; nivel: NivelDoZoom; familia: string; resumo: EstadoDoPedido<Lista<Linha>>; limiares: Limiares; ir: (n: NivelDoZoom) => void; janela: Janela; manter: boolean }) {
+  const frase = fraseDoPeriodo(nivel.periodo);
+  const endpoints = useBff<Lista<Linha>>(perfil, consulta('/v1/mqd/conformidade', { role: 'SERVER', familia: nivel.familia, ...janela, agrupar: 'endpoint' }), undefined, manter);
+  // A lista de erros não filtra por família: os da família saem pelo endpoint, que traz a família no caminho.
+  const todos = useBff<Lista<Erro>>(perfil, consulta('/v1/mqd/erros', { role: 'SERVER', ...janela, ordem: 'impacto', limite: '200' }), undefined, manter);
+  const erros: EstadoDoPedido<Lista<Erro>> =
+    todos.estado.tipo === 'pronto' ? { tipo: 'pronto', dados: { itens: todos.estado.dados.itens.filter((e) => daFamilia(e.endpoint, nivel.familia)).slice(0, 10) } } : todos.estado;
+  const linha = resumo.tipo === 'pronto' ? resumo.dados.itens[0] : undefined;
+  return (
+    <>
+      <Topo titulo={`MQD › ${familia}`} explicacao={`A qualidade dos dados que a própria instituição entregou às receptoras em ${familia}, ${frase}: a nota, onde ela cai e o que mais a derruba.`} />
+      <ComoLer />
+      {resumo.tipo === 'carregando' && <Carregando />}
+      {resumo.tipo === 'erro' && <ProblemaNaTela problema={resumo.problema} />}
+      {linha && (
+        <>
+          <div className="blocos" aria-label="A nota da família">
+            <Cartao titulo="IC" valor={indicePercentual(linha.ic)} />
+            <Cartao titulo="Conformidade ampliada" valor={indicePercentual(linha.conformidadeAmpliada)} />
+            <Cartao titulo="Cobertura" valor={indicePercentual(linha.cobertura)} />
+            <Cartao titulo="Respostas validadas" valor={`${milhar(linha.validadas ?? 0)} de ${milhar(linha.recebidas ?? 0)}`} />
+          </div>
+          <Nota linha={linha} limiares={limiares} />
+        </>
+      )}
+      {resumo.tipo === 'pronto' && !linha && <p className="vazio">Nenhuma resposta da própria instituição em {familia} foi validada {frase}.</p>}
+      <p className="explicacao">A prévia do IQD conta só o tráfego de produção nos endpoints do escopo oficial; aqui entra tudo o que o Validador MQD recebeu da família no período.</p>
+
+      <h2>O que mais derruba a nota</h2>
+      <ListaDeErros estado={erros} abrir={(e) => ir({ ...nivel, endpoint: e.endpoint, erro: e.chave })} />
+
+      <h2>Onde a nota cai</h2>
+      <p className="explicacao">Abra um endpoint para ver desde quando a nota cai e os erros dele.</p>
+      <TabelaDaNota estado={endpoints.estado} rotulo="Por endpoint" primeira={(l) => l.endpoint ?? '—'} abrir={(l) => ir({ ...nivel, endpoint: l.endpoint ?? undefined })} />
+    </>
   );
 }
