@@ -7,6 +7,7 @@ import { TELAS_PRONTAS, acoesDaTela, enderecoDaTela, lerEndereco, nomeDaTela, te
 import { guardarPerfil, perfilGuardado, type PerfilDeTeste } from './logica/perfis';
 import { parametrosDosErros } from './logica/erros';
 import { Busca } from './telas/Busca';
+import { DesempenhoDasTransmissoras } from './telas/Desempenho';
 import { AgendaDaColeta, Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
 import { ConfiguracaoDoColetor, TransmissorasDoColetor } from './telas/ConfiguracaoDoColetor';
 import { Auditoria } from './telas/Simulador';
@@ -113,6 +114,8 @@ function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; param
       return <RetornoOficialDoMqd perfil={perfil} />;
     case 'T16':
       return <ReprocessarNoMqd perfil={perfil} />;
+    case 'T27':
+      return <DesempenhoDasTransmissoras perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T27', novos)} />;
     case 'T30':
       return (
         <SaudeDoColetor

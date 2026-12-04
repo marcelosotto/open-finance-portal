@@ -228,3 +228,16 @@ a.botao { display: inline-block; padding: 6px 12px; border: 1px solid var(--bord
 .painel-do-grafico .legenda .agora { color: var(--texto); white-space: nowrap; }
 .painel-do-grafico .quadro-do-grafico { border: 0; padding: 0; }
 .grafico-da-coleta .topo-do-grafico { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+
+/* T27: um quadrado por dia (como a faixa de 90 dias do painel oficial) e as barras por hora. */
+.dias-do-mes { display: inline-flex; gap: 2px; flex-wrap: wrap; max-width: 260px; }
+.quadrado { display: inline-block; width: 8px; height: 14px; border-radius: 2px; background: var(--borda); }
+.quadrado.cor-verde { background: #2e7d32; }
+.quadrado.cor-amarelo { background: #f9a825; }
+.quadrado.cor-vermelho { background: #c62828; }
+.grafico-do-desempenho { margin: 12px 0; }
+.grafico-do-desempenho .barras { display: flex; align-items: flex-end; gap: 3px; height: 120px; border-bottom: 1px solid var(--borda); }
+.grafico-do-desempenho .barra-da-hora { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; height: 100%; }
+.grafico-do-desempenho .total { display: flex; flex-direction: column; justify-content: flex-start; background: var(--primaria); min-height: 1px; }
+.grafico-do-desempenho .erros { display: block; background: #c62828; }
+.grafico-do-desempenho .hora { font-size: 11px; color: var(--suave); text-align: center; }
