@@ -11,6 +11,7 @@ import { SELOS, cartaoDaReleitura, cartoes, fraseDoTopo, linhasPorTransmissora }
 import { alternar, fraseDaReativacao } from '../logica/reativacao';
 import { nivelDosErros, type NivelDosErros } from '../logica/erros';
 import { ZoomDosErros } from './ErrosDaColeta';
+import { GraficoDaColeta } from './GraficoDaColeta';
 import { CampoDoMotivo, Recusa } from './Simulador';
 
 /** As explicações dos títulos da tabela da T30, ao passar o mouse. */
@@ -65,12 +66,14 @@ function PainelDaSaudeComDados({ perfil, abrirAgenda, abrirErros }: { perfil: Pe
       />
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && <PainelDaSaude saude={estado.dados} resumo={resumo} resumoFaltando={doResumo.estado.tipo === 'erro'} abrirAgenda={abrirAgenda} abrirErros={abrirErros} />}
+      {estado.tipo === 'pronto' && (
+        <PainelDaSaude saude={estado.dados} resumo={resumo} resumoFaltando={doResumo.estado.tipo === 'erro'} abrirAgenda={abrirAgenda} abrirErros={abrirErros} grafico={<GraficoDaColeta perfil={perfil} horas={24} />} />
+      )}
     </section>
   );
 }
 
-function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda, abrirErros }: { saude: Saude; resumo: ResumoDosFluxos | null; resumoFaltando: boolean; abrirAgenda?: (parametros: Record<string, string>) => void; abrirErros?: (banco?: string) => void }) {
+function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda, abrirErros, grafico }: { saude: Saude; resumo: ResumoDosFluxos | null; resumoFaltando: boolean; abrirAgenda?: (parametros: Record<string, string>) => void; abrirErros?: (banco?: string) => void; grafico?: JSX.Element }) {
   const agora = saude.atualizadoEm ?? new Date().toISOString();
   const linhas = linhasPorTransmissora(saude.transmissoras, resumo);
   const numeros = cartoes(linhas, resumo);
@@ -113,6 +116,7 @@ function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda, abrirErros 
           <p className="nota">{lista.detalhe}</p>
         </article>
       </div>
+      {grafico}
       <table className="tabela" aria-label="Transmissoras">
         <thead>
           <tr>

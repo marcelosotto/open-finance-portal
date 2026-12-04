@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { pedir } from '../api/bff';
 import type { ErrosDaColeta, EvolucaoDosErros, Fluxo, ItemDosErros, Problema, ResumoDosFluxos, UltimaFalhaDoFluxo } from '../api/tipos';
-import { Carregando, Copiar, ProblemaNaTela as ProblemaComum, Semaforo, Topo, useBff } from '../componentes/Basicos';
+import { Carregando, Copiar, Semaforo, Topo, useBff } from '../componentes/Basicos';
 import { desfecho, falhasSeguidas, nomeDoFluxo } from '../logica/agenda';
 import { diaEHora, milhar, percentual } from '../logica/datas';
 import {
@@ -23,33 +23,21 @@ import {
   ondeFalhou,
   parteDasColetas,
   rotuloDoErro,
-  semErrosNoAmbiente,
   situacaoDoErro,
   subir,
   type ErroAgrupado,
   type NivelDosErros,
 } from '../logica/erros';
 import type { PerfilDeTeste } from '../logica/perfis';
+import { GraficoDaColeta } from './GraficoDaColeta';
+import { ProblemaNaTela } from './ProblemaDosErros';
 
 type Ir = (nivel: NivelDosErros | null) => void;
 
-/**
- * O erro de um pedido do zoom. Onde a base de transações do Coletor está desligada (produção, até o jurídico), o BFF diz
- * que os erros não estão disponíveis neste ambiente: um aviso, sem "Tentar de novo" (ADR-012 do Coletor).
- */
-function ProblemaNaTela({ problema, tentar }: { problema: Problema; tentar?: () => void }) {
-  if (semErrosNoAmbiente(problema)) {
-    return (
-      <div className="aviso neutro" role="status" aria-label="Erros indisponíveis">
-        <p>{problema.title}</p>
-        <p className="explicacao">Os erros e as chamadas ficam na base de transações do Coletor, que está desligada neste ambiente.</p>
-      </div>
-    );
-  }
-  return <ProblemaComum problema={problema} tentar={tentar} />;
-}
-
 const janelaEmPalavras = (horas: number) => (horas === 1 ? 'na última hora' : `nas últimas ${horas} horas`);
+
+/** O gráfico segue a janela dos erros; com a última hora, mostra as 24 horas, porque uma hora só não faz linha. */
+const horasDoGrafico = (horas: number) => (horas === 1 ? 24 : horas);
 
 /** A trilha do zoom: cada passo volta ao nível de cima com o banco e a janela. */
 function Trilha({ nivel, banco, ir }: { nivel: NivelDosErros; banco: string | null; ir: Ir }) {
@@ -127,7 +115,9 @@ function NivelDosErrosDaJanela({ perfil, nivel, banco, ir, abrirAgenda }: { perf
       <SeletorDeJanela horas={nivel.horas} rotulo="Janela dos erros" mudar={(horas) => ir({ ...nivel, horas })} />
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
-      {estado.tipo === 'pronto' && <ListaDosErros dados={estado.dados} nivel={nivel} todos={!banco} ir={ir} />}
+      {estado.tipo === 'pronto' && (
+        <ListaDosErros dados={estado.dados} nivel={nivel} todos={!banco} ir={ir} grafico={nivel.banco ? <GraficoDaColeta perfil={perfil} banco={nivel.banco} horas={horasDoGrafico(nivel.horas)} /> : null} />
+      )}
       {banco && abrirAgenda && (
         <p className="nota">
           <button type="button" className="link" onClick={() => abrirAgenda({ transmissora: nivel.banco!, desfecho: 'com_falha' })}>
@@ -139,7 +129,7 @@ function NivelDosErrosDaJanela({ perfil, nivel, banco, ir, abrirAgenda }: { perf
   );
 }
 
-function ListaDosErros({ dados, nivel, todos, ir }: { dados: ErrosDaColeta; nivel: NivelDosErros; todos: boolean; ir: Ir }) {
+function ListaDosErros({ dados, nivel, todos, ir, grafico }: { dados: ErrosDaColeta; nivel: NivelDosErros; todos: boolean; ir: Ir; grafico: JSX.Element | null }) {
   const linhas: (ErroAgrupado | (ItemDosErros & { bancos?: undefined }))[] = todos ? agruparPorErro(dados.itens) : dados.itens;
   const tipos = falhasPorTipo(dados.itens);
   return (
@@ -160,6 +150,7 @@ function ListaDosErros({ dados, nivel, todos, ir }: { dados: ErrosDaColeta; nive
           <p className="nota">sem cota, 429, recurso indisponível, lista em preparação</p>
         </article>
       </div>
+      {grafico}
       {tipos.length > 0 && (
         <p className="geral" aria-label="Onde mais falha">
           Onde mais falha: {tipos.map((t) => `${t.nome} (${milhar(t.falhas)})`).join(' · ')}

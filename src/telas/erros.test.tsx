@@ -308,3 +308,73 @@ describe('zoom dos erros da coleta na Saúde (T30)', () => {
     expect(await screen.findByText('Nenhuma coleta sem sucesso na última hora.')).toBeInTheDocument();
   });
 });
+
+const SERIE = { ...EVOLUCAO, itens: [
+  { hora: horas[0], coletas: 5000, comFalha: 10, ocorrencias: 30 },
+  { hora: horas[1], coletas: 5875, comFalha: 161, ocorrencias: 267 },
+  { hora: horas[2], coletas: 1200, comFalha: 40, ocorrencias: 45 },
+] };
+
+describe('gráfico das coletas e dos erros por hora', () => {
+  it('na Saúde, mostra as últimas 24 horas de todos os bancos, com a hora sob o ponteiro e a tabela', async () => {
+    bffFalso({ ...rotas, 'GET /v1/coletor/erros/evolucao?horas=24': { corpo: SERIE } });
+    window.location.hash = '#T30';
+    render(<App />);
+    const u = usuario();
+    const grafico = await screen.findByRole('region', { name: 'Gráfico da coleta' });
+    expect(within(grafico).getByRole('heading', { name: 'Coletas e erros por hora · últimas 24 horas' })).toBeInTheDocument();
+    expect(await within(grafico).findByRole('img', { name: /Coletas e erros por hora, de 03\/12 às 17:00 a 03\/12 às 19:00/ })).toBeInTheDocument();
+    expect(within(within(grafico).getByRole('list', { name: 'Legenda' })).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Coletas', 'Com erro', 'Sem contar falha']);
+    expect(grafico).toHaveTextContent('1.200 coletas');
+    expect(grafico).toHaveTextContent('19h (agora)');
+
+    const linhas = within(within(grafico).getByRole('table', { name: 'Coletas e erros por hora, em tabela' })).getAllByRole('row');
+    expect(within(linhas[2]!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['03/12 às 18:00', '5.875', '161', '106']);
+
+    const desenho = within(grafico).getByRole('img');
+    desenho.focus();
+    await u.keyboard('{ArrowLeft}');
+    expect(within(grafico).queryByRole('status')).toHaveTextContent('03/12 às 19:00');
+    await u.keyboard('{ArrowLeft}');
+    expect(within(grafico).getByRole('status')).toHaveTextContent('03/12 às 18:00 5.875 coletas 161 com erro 106 sem contar falha');
+    await u.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
+    expect(within(grafico).getByRole('status')).toHaveTextContent('03/12 às 19:00');
+    await u.tab();
+    expect(within(grafico).queryByRole('status')).not.toBeInTheDocument();
+  });
+
+  it('no zoom de um banco, segue a janela dos erros e mostra 24 horas quando a janela é a última hora', async () => {
+    const pedidos = bffFalso({
+      ...rotas,
+      [`GET /v1/coletor/erros/evolucao?transmissora=${DELTA}&horas=24`]: { corpo: SERIE },
+      [`GET /v1/coletor/erros/evolucao?transmissora=${DELTA}&horas=6`]: { corpo: { ...SERIE, horas: 6 } },
+      [`GET /v1/coletor/erros?transmissora=${DELTA}&horas=6`]: { corpo: ERROS_DELTA },
+    });
+    window.location.hash = `#T30?banco=${DELTA}`;
+    render(<App />);
+    const u = usuario();
+    expect(await screen.findByRole('heading', { name: 'Coletas e erros por hora · últimas 24 horas' })).toBeInTheDocument();
+    await u.click(within(screen.getByRole('group', { name: 'Janela dos erros' })).getByRole('button', { name: '6 h' }));
+    expect(await screen.findByRole('heading', { name: 'Coletas e erros por hora · últimas 6 horas' })).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url === `/v1/coletor/erros/evolucao?transmissora=${DELTA}&horas=6`)).toBe(true);
+  });
+
+  it('em todos os bancos, o zoom não repete o gráfico da Saúde', async () => {
+    bffFalso(rotas);
+    window.location.hash = '#T30?erros=1';
+    render(<App />);
+    expect(await screen.findByRole('table', { name: 'Erros da coleta' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Gráfico da coleta' })).not.toBeInTheDocument();
+  });
+
+  it('sem coleta no período, diz que não houve, e com a base desligada, que os erros não estão disponíveis', async () => {
+    bffFalso({ ...rotas, 'GET /v1/coletor/erros/evolucao?horas=24': { corpo: { ...SERIE, itens: [] } } });
+    window.location.hash = '#T30';
+    const { unmount } = render(<App />);
+    expect(await screen.findByText('Nenhuma coleta no período.')).toBeInTheDocument();
+    unmount();
+    bffFalso({ ...rotas, 'GET /v1/coletor/erros/evolucao?horas=24': { status: 503, corpo: { type: 'urn:backoffice:sem-erros-da-coleta', title: 'Os erros da coleta não estão disponíveis neste ambiente.', status: 503 } } });
+    render(<App />);
+    expect(await screen.findByRole('status', { name: 'Erros indisponíveis' })).toBeInTheDocument();
+  });
+});
