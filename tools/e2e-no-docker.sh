@@ -1,13 +1,13 @@
 #!/bin/bash
-# Ponta a ponta contra o compose do back-office (constituição IX). Pré-requisito, no back-office, um dos perfis:
-#   docker compose --profile dubles up --build -d                                  (dublês: roda os testes @dubles)
-#   SIMULADOR_PORTA=18080 docker compose --profile coletor up -d --build --wait   (Coletor de verdade: roda os @coletor)
-# Os testes sem etiqueta rodam nos dois. O Playwright roda numa imagem com os navegadores, ligada à rede do compose;
+# Ponta a ponta contra o ambiente do back-office (constituição IX). Pré-requisito, no back-office, um dos modos:
+#   bash tools/ambiente.sh up --dubles   (dublês: roda os testes @dubles)
+#   bash tools/ambiente.sh up            (Coletor de verdade: roda os @coletor)
+# Os testes sem etiqueta rodam nos dois. O Playwright roda numa imagem com os navegadores, ligada à rede comum do ambiente;
 # o portal é http://portal.
 #
 # Uso, na raiz do repositório (Git Bash ou WSL): bash tools/e2e-no-docker.sh
 set -euo pipefail
-rede="${REDE_DO_COMPOSE:-open-finance-backoffice_default}"
+rede="${REDE_DO_COMPOSE:-open-finance-local}"
 
 if [ "${1:-}" != "--dentro" ]; then
   # Com o Coletor de verdade de pé, os testes que dependem dos dados dos dublês ficam de fora, e vice-versa.
