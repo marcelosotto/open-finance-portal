@@ -150,7 +150,6 @@ function ListaDosErros({ dados, nivel, todos, ir, grafico }: { dados: ErrosDaCol
           <p className="nota">sem cota, 429, recurso indisponível, lista em preparação</p>
         </article>
       </div>
-      {grafico}
       {tipos.length > 0 && (
         <p className="geral" aria-label="Onde mais falha">
           Onde mais falha: {tipos.map((t) => `${t.nome} (${milhar(t.falhas)})`).join(' · ')}
@@ -211,6 +210,7 @@ function ListaDosErros({ dados, nivel, todos, ir, grafico }: { dados: ErrosDaCol
           </tbody>
         </table>
       )}
+      {grafico}
     </>
   );
 }

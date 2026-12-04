@@ -227,3 +227,4 @@ a.botao { display: inline-block; padding: 6px 12px; border: 1px solid var(--bord
 .painel-do-grafico .legenda strong { color: var(--texto); }
 .painel-do-grafico .legenda .agora { color: var(--texto); white-space: nowrap; }
 .painel-do-grafico .quadro-do-grafico { border: 0; padding: 0; }
+.grafico-da-coleta .topo-do-grafico { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }

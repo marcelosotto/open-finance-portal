@@ -116,7 +116,6 @@ function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda, abrirErros,
           <p className="nota">{lista.detalhe}</p>
         </article>
       </div>
-      {grafico}
       <table className="tabela" aria-label="Transmissoras">
         <thead>
           <tr>
@@ -198,6 +197,7 @@ function PainelDaSaude({ saude, resumo, resumoFaltando, abrirAgenda, abrirErros,
         </tbody>
       </table>
       {linhas.length === 0 && <p className="vazio">Nenhuma transmissora na saúde do Coletor.</p>}
+      {grafico}
       <details className="detalhes-tecnicos">
         <summary>Detalhes técnicos</summary>
         <table className="tabela" aria-label="Detalhes por transmissora">

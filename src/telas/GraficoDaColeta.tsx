@@ -33,15 +33,45 @@ const horaCurta = (instante: string) => `${diaEHora(instante).slice(-5, -3)}h`;
  * hora nos dois e mostra os números; a tabela tem os mesmos números sem depender do ponteiro.
  */
 export function GraficoDaColeta({ perfil, banco, horas }: { perfil: PerfilDeTeste; banco?: string; horas: number }) {
-  const { estado } = useBff<EvolucaoDosErros>(perfil, caminhoDoGrafico(banco, horas), 60_000, true);
+  const [aberto, setAberto] = useState(graficosAbertos);
+  // Recolhido, o gráfico nem pede a evolução ao BFF.
+  const { estado } = useBff<EvolucaoDosErros>(perfil, aberto ? caminhoDoGrafico(banco, horas) : null, 60_000, true);
+  const alternar = () => {
+    guardarGraficosAbertos(!aberto);
+    setAberto(!aberto);
+  };
   return (
     <section className="grafico-da-coleta" aria-label="Gráfico da coleta">
-      <h2>Coletas e erros por hora · últimas {horas} horas</h2>
-      {estado.tipo === 'carregando' && <Carregando />}
-      {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} />}
-      {estado.tipo === 'pronto' && <Desenho horas={horasDoGrafico(estado.dados.itens)} />}
+      <div className="topo-do-grafico">
+        <h2>Coletas e erros por hora · últimas {horas} horas</h2>
+        <button type="button" className="link" aria-expanded={aberto} onClick={alternar}>
+          {aberto ? 'Esconder os gráficos' : 'Mostrar os gráficos'}
+        </button>
+      </div>
+      {aberto && estado.tipo === 'carregando' && <Carregando />}
+      {aberto && estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} />}
+      {aberto && estado.tipo === 'pronto' && <Desenho horas={horasDoGrafico(estado.dados.itens)} />}
     </section>
   );
+}
+
+/** Se os gráficos ficam abertos ou recolhidos: a escolha vale para a Saúde e o zoom e fica guardada no navegador. */
+const CHAVE_DOS_GRAFICOS = 'portal.graficosDaColeta';
+
+function graficosAbertos(): boolean {
+  try {
+    return window.localStorage.getItem(CHAVE_DOS_GRAFICOS) !== 'recolhidos';
+  } catch {
+    return true;
+  }
+}
+
+function guardarGraficosAbertos(aberto: boolean) {
+  try {
+    window.localStorage.setItem(CHAVE_DOS_GRAFICOS, aberto ? 'abertos' : 'recolhidos');
+  } catch {
+    // Sem armazenamento, a escolha vale só até recarregar a tela.
+  }
 }
 
 function Desenho({ horas }: { horas: HoraDoGrafico[] }) {

@@ -386,3 +386,31 @@ describe('gráfico das coletas e dos erros por hora', () => {
     expect(await screen.findByRole('status', { name: 'Erros indisponíveis' })).toBeInTheDocument();
   });
 });
+
+describe('gráficos da coleta recolhidos', () => {
+  it('ficam depois da tabela, recolhem com o botão, não pedem a evolução recolhidos e lembram a escolha', async () => {
+    window.localStorage.removeItem('portal.graficosDaColeta');
+    const pedidos = bffFalso({ ...rotas, 'GET /v1/coletor/erros/evolucao?horas=24': { corpo: SERIE } });
+    window.location.hash = '#T30';
+    const { unmount } = render(<App />);
+    const u = usuario();
+    const tabela = await screen.findByRole('table', { name: 'Transmissoras' });
+    const grafico = screen.getByRole('region', { name: 'Gráfico da coleta' });
+    expect(tabela.compareDocumentPosition(grafico) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(await within(grafico).findByRole('figure', { name: 'Quantas coletas o Coletor fez' })).toBeInTheDocument();
+
+    await u.click(within(grafico).getByRole('button', { name: 'Esconder os gráficos' }));
+    expect(within(grafico).queryByRole('figure')).not.toBeInTheDocument();
+    expect(within(grafico).getByRole('button', { name: 'Mostrar os gráficos' })).toHaveAttribute('aria-expanded', 'false');
+    unmount();
+
+    pedidos.length = 0;
+    render(<App />);
+    const recolhido = await screen.findByRole('region', { name: 'Gráfico da coleta' });
+    expect(within(recolhido).getByRole('button', { name: 'Mostrar os gráficos' })).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url.startsWith('/v1/coletor/erros/evolucao'))).toBe(false);
+    await u.click(within(recolhido).getByRole('button', { name: 'Mostrar os gráficos' }));
+    expect(await within(recolhido).findByRole('figure', { name: 'Quantas não trouxeram dado' })).toBeInTheDocument();
+    expect(window.localStorage.getItem('portal.graficosDaColeta')).toBe('abertos');
+  });
+});
