@@ -328,17 +328,92 @@ function useResolucao(de: string, ate: string): [Granularidade, Granularidade[],
 
 const NOMES_DA_RESOLUCAO: Record<Granularidade, string> = { minuto: 'Minuto', hora: 'Hora', dia: 'Dia' };
 
-/** T11 — Conformidade por endpoint: IC, cobertura e semáforo ao longo do período, por minuto, hora ou dia. */
+/** O resumo da T11: uma linha por endpoint no período inteiro, do pior IC para o melhor. */
+function ResumoPorEndpoint({ itens, investigar }: { itens: LinhaDeConformidade[]; investigar: (endpoint: string) => void }) {
+  const ordenados = [...itens].sort((x, y) => (x.ic ?? 2) - (y.ic ?? 2));
+  return (
+    <table className="tabela" aria-label="Por endpoint">
+      <thead>
+        <tr>
+          <th>Endpoint</th>
+          <th>Validadas</th>
+          <th>IC</th>
+          <th>Cobertura</th>
+          <th>Conformidade ampliada</th>
+          <th>Situação</th>
+          <th>Ações</th>
+        </tr>
+      </thead>
+      <tbody>
+        {ordenados.map((l) => (
+          <tr key={l.endpoint ?? ''}>
+            <td>{l.endpoint ?? '—'}</td>
+            <td>
+              {milhar(l.validadas ?? 0)} de {milhar(l.recebidas ?? 0)}
+            </td>
+            <td>{indicePercentual(l.ic)}</td>
+            <td>{indicePercentual(l.cobertura)}</td>
+            <td>{indicePercentual(l.conformidadeAmpliada)}</td>
+            <td>
+              <Semaforo cor={corDoMqd(l.semaforo)} />
+              {l.amostraInsuficiente && <span className="explicacao"> · amostra insuficiente</span>}
+            </td>
+            <td>
+              {l.endpoint && (
+                <button type="button" aria-label={`Investigar ${l.endpoint}`} onClick={() => investigar(l.endpoint!)}>
+                  Investigar
+                </button>
+              )}
+            </td>
+          </tr>
+        ))}
+      </tbody>
+    </table>
+  );
+}
+
+/**
+ * T11 — Conformidade por endpoint: o resumo de cada endpoint no período e, abaixo, IC, cobertura e semáforo ao longo do
+ * período, por minuto, hora ou dia. "Investigar" num endpoint mostra a série só dele (spec 014 do portal); o papel, a
+ * família, o endpoint e o período ficam no endereço para mandar o link a alguém.
+ */
 export function ConformidadeDoMqd({ perfil, parametros = {}, abrir }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; abrir?: (parametros: Record<string, string>) => void }) {
-  const [atuais, ir] = useParametros(parametros, abrir);
+  const [atuais, mudarParametros] = useParametros(parametros, abrir);
   const periodo = lerPeriodo(atuais) ?? periodoGuardado();
-  const { de, ate, manter, seletor } = useSeletorDePeriodo(periodo, (p) => ir(parametrosDoPeriodo(p)));
-  const [filtros, setFiltros] = useState({ role: 'SERVER', familia: '' });
+  const filtros = { role: atuais.role === 'CLIENT' ? 'CLIENT' : 'SERVER', familia: atuais.familia ?? '' };
+  const endpoint = atuais.endpoint || null;
+  const ir = (novos: { periodo?: Periodo; role?: string; familia?: string; endpoint?: string | null }) => {
+    const proximo = { ...filtros, endpoint, ...novos };
+    mudarParametros(
+      Object.fromEntries(
+        Object.entries({ ...parametrosDoPeriodo(novos.periodo ?? periodo), role: proximo.role === 'SERVER' ? '' : proximo.role, familia: proximo.familia, endpoint: proximo.endpoint ?? '' }).filter(([, v]) => v),
+      ),
+    );
+  };
+  const setFiltros = (novos: { role: string; familia: string }) => ir({ ...novos, endpoint: null });
+  const { de, ate, manter, seletor } = useSeletorDePeriodo(periodo, (p) => ir({ periodo: p }));
   const [granularidade, possiveis, setGranularidade, escolhida] = useResolucao(de, ate);
-  const { estado, recarregar } = useBff<Lista<LinhaDeConformidade>>(perfil, consulta('/v1/mqd/conformidade', { ...filtros, de, ate, granularidade }), undefined, manter);
+  const resumo = useBff<Lista<LinhaDeConformidade>>(perfil, endpoint ? null : consulta('/v1/mqd/conformidade', { ...filtros, de, ate, agrupar: 'endpoint' }), undefined, manter);
+  const { estado, recarregar } = useBff<Lista<LinhaDeConformidade>>(perfil, consulta('/v1/mqd/conformidade', { ...filtros, endpoint, de, ate, granularidade }), undefined, manter);
   return (
     <section>
-      <Topo titulo="MQD › Conformidade por endpoint" explicacao="Quantas respostas o Validador MQD validou e quantas passaram no schema oficial (IC), ao longo do período escolhido." />
+      {endpoint && (
+        <nav aria-label="Trilha" className="trilha">
+          <button type="button" className="link" onClick={() => ir({ endpoint: null })}>
+            Todos os endpoints
+          </button>
+          {' › '}
+          <strong aria-current="page">{endpoint}</strong>
+        </nav>
+      )}
+      <Topo
+        titulo="MQD › Conformidade por endpoint"
+        explicacao={
+          endpoint
+            ? `${endpoint}: quantas respostas o Validador MQD validou e quantas passaram no schema oficial (IC), ao longo do período escolhido.`
+            : 'Quantas respostas o Validador MQD validou e quantas passaram no schema oficial (IC): cada endpoint no período inteiro e, abaixo, ao longo do período escolhido.'
+        }
+      />
       {seletor}
       <div className="filtros">
         <label className="campo">
@@ -371,6 +446,17 @@ export function ConformidadeDoMqd({ perfil, parametros = {}, abrir }: { perfil: 
           </select>
         </label>
       </div>
+      {!endpoint && (
+        <>
+          <h2>Por endpoint</h2>
+          <p className="explicacao">Cada endpoint no período inteiro, do pior IC para o melhor. Investigue um endpoint para ver a nota dele ao longo do período.</p>
+          {resumo.estado.tipo === 'carregando' && <Carregando />}
+          {resumo.estado.tipo === 'erro' && <ProblemaNaTela problema={resumo.estado.problema} tentar={() => void resumo.recarregar()} />}
+          {resumo.estado.tipo === 'pronto' && resumo.estado.dados.itens.length === 0 && <p className="vazio">Nenhum endpoint com respostas validadas {fraseDoPeriodo(periodo)} com esses filtros.</p>}
+          {resumo.estado.tipo === 'pronto' && resumo.estado.dados.itens.length > 0 && <ResumoPorEndpoint itens={resumo.estado.dados.itens} investigar={(e) => ir({ endpoint: e })} />}
+          <h2>Ao longo do período</h2>
+        </>
+      )}
       {estado.tipo === 'carregando' && <Carregando />}
       {estado.tipo === 'erro' && <ProblemaNaTela problema={estado.problema} tentar={() => void recarregar()} />}
       {estado.tipo === 'pronto' && estado.dados.itens.length === 0 && <p className="vazio">Nenhuma resposta validada {fraseDoPeriodo(periodo)} com esses filtros.</p>}

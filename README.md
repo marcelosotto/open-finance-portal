@@ -30,6 +30,8 @@ atalhos de 5 minutos a 30 dias, calendário, intervalo de data e hora, setas e a
 última 1 hora.
 A `013-zoom-da-propria-instituicao` abre, a partir de cada família da prévia do IQD (T10), o mesmo zoom da T12 para a
 própria instituição como transmissora: a família, o endpoint, o erro e a resposta mascarada.
+A `015-resumo-por-endpoint-da-t11` põe na T11, acima da série, uma linha por endpoint no período inteiro, do pior IC
+para o melhor; "Investigar" mostra a série só daquele endpoint, com o papel, a família e o endpoint no endereço.
 
 ## Como rodar
 - Portões (tipos, testes de componente com cobertura e build), num contêiner do Node:

@@ -203,6 +203,56 @@ describe('T11 e T12 conformidade e outras instituições', () => {
     expect(pedidos.length).toBeGreaterThan(4);
   });
 
+  it('o resumo por endpoint, do pior IC para o melhor, e "Investigar" mostra a série só daquele endpoint', async () => {
+    fixarAgora();
+    const CONTAS = '/open-banking/accounts/v2/accounts';
+    const TRANSACOES = '/open-banking/accounts/v2/accounts/{accountId}/transactions';
+    const pedidos = bffFalso({
+      [`GET /v1/mqd/conformidade?role=SERVER&${H1}&agrupar=endpoint`]: {
+        corpo: { itens: [linha({ endpoint: CONTAS, ic: 1, semaforo: 'verde' }), linha({ endpoint: TRANSACOES, ic: 0.5, semaforo: 'vermelho', amostraInsuficiente: true }), linha({ endpoint: null, ic: null })] },
+      },
+      [`GET /v1/mqd/conformidade?role=SERVER&${H1}&granularidade=minuto`]: { corpo: { itens: [linha({ periodo: '2026-12-03T15:30:00.000Z' })] } },
+      [`GET /v1/mqd/conformidade?role=SERVER&endpoint=${encodeURIComponent(TRANSACOES)}&${H1}&granularidade=minuto`]: { corpo: { itens: [linha({ periodo: '2026-12-03T15:40:00.000Z', ic: 0.5 })] } },
+      [`GET /v1/mqd/conformidade?role=CLIENT&familia=accounts&${H1}&agrupar=endpoint`]: { corpo: { itens: [] } },
+      [`GET /v1/mqd/conformidade?role=CLIENT&familia=accounts&${H1}&granularidade=minuto`]: { corpo: { itens: [] } },
+    });
+    const enderecos: Record<string, string>[] = [];
+    const u = usuario();
+    const { rerender } = render(<ConformidadeDoMqd perfil={IGOR} />);
+    const resumo = await screen.findByRole('table', { name: 'Por endpoint' });
+    const linhas = within(resumo).getAllByRole('row').slice(1);
+    expect(linhas.map((l) => within(l).getAllByRole('cell')[0]!.textContent)).toEqual([TRANSACOES, CONTAS, '—']);
+    expect(within(linhas[0]!).getByText(/amostra insuficiente/)).toBeInTheDocument();
+    expect(within(linhas[2]!).queryByRole('button')).toBeNull();
+    expect(await screen.findByText('03/12 às 12:30')).toBeInTheDocument();
+
+    await u.click(within(resumo).getByRole('button', { name: `Investigar ${TRANSACOES}` }));
+    expect(await screen.findByText('03/12 às 12:40')).toBeInTheDocument();
+    expect(screen.queryByRole('table', { name: 'Por endpoint' })).toBeNull();
+    expect(screen.getByRole('navigation', { name: 'Trilha' })).toHaveTextContent(`Todos os endpoints › ${TRANSACOES}`);
+    await u.click(screen.getByRole('button', { name: 'Todos os endpoints' }));
+    expect(await screen.findByRole('table', { name: 'Por endpoint' })).toBeInTheDocument();
+
+    // Com o endereço: o papel, a família e o endpoint vão nos parâmetros; mudar um filtro tira o endpoint.
+    rerender(<ConformidadeDoMqd perfil={IGOR} parametros={{ periodo: '1h', endpoint: TRANSACOES }} abrir={(p) => enderecos.push(p)} />);
+    expect(await screen.findByText('03/12 às 12:40')).toBeInTheDocument();
+    await u.selectOptions(screen.getByLabelText('Papel'), 'CLIENT');
+    expect(enderecos.at(-1)).toEqual({ periodo: '1h', role: 'CLIENT' });
+    rerender(<ConformidadeDoMqd perfil={IGOR} parametros={{ periodo: '1h', role: 'CLIENT', familia: 'accounts' }} abrir={(p) => enderecos.push(p)} />);
+    expect(await screen.findByText('Nenhum endpoint com respostas validadas na última 1 hora com esses filtros.')).toBeInTheDocument();
+    expect(pedidos.some((p) => p.url === `/v1/mqd/conformidade?role=CLIENT&familia=accounts&${H1}&agrupar=endpoint`)).toBe(true);
+  });
+
+  it('erro do resumo por endpoint', async () => {
+    fixarAgora();
+    bffFalso({
+      [`GET /v1/mqd/conformidade?role=SERVER&${H1}&agrupar=endpoint`]: { status: 503, corpo: { type: 'x', title: 'Resumo fora.', status: 503 } },
+      [`GET /v1/mqd/conformidade?role=SERVER&${H1}&granularidade=minuto`]: { corpo: { itens: [] } },
+    });
+    render(<ConformidadeDoMqd perfil={IGOR} />);
+    expect(await screen.findByText('Resumo fora.')).toBeInTheDocument();
+  });
+
   it('erro da conformidade com "Tentar de novo"', async () => {
     fixarAgora();
     bffFalso({ [`GET /v1/mqd/conformidade?role=SERVER&${H1}&granularidade=minuto`]: { status: 503, corpo: { type: 'x', title: 'MQD fora.', status: 503 } } });
