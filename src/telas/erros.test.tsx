@@ -316,31 +316,39 @@ const SERIE = { ...EVOLUCAO, itens: [
 ] };
 
 describe('gráfico das coletas e dos erros por hora', () => {
-  it('na Saúde, mostra as últimas 24 horas de todos os bancos, com a hora sob o ponteiro e a tabela', async () => {
+  it('na Saúde, mostra as últimas 24 horas de todos os bancos em dois gráficos explicados, com a hora sob o ponteiro e a tabela', async () => {
     bffFalso({ ...rotas, 'GET /v1/coletor/erros/evolucao?horas=24': { corpo: SERIE } });
     window.location.hash = '#T30';
     render(<App />);
     const u = usuario();
     const grafico = await screen.findByRole('region', { name: 'Gráfico da coleta' });
     expect(within(grafico).getByRole('heading', { name: 'Coletas e erros por hora · últimas 24 horas' })).toBeInTheDocument();
-    expect(await within(grafico).findByRole('img', { name: /Coletas e erros por hora, de 03\/12 às 17:00 a 03\/12 às 19:00/ })).toBeInTheDocument();
-    expect(within(within(grafico).getByRole('list', { name: 'Legenda' })).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Coletas', 'Com erro', 'Sem contar falha']);
-    expect(grafico).toHaveTextContent('1.200 coletas');
+    const volume = await within(grafico).findByRole('figure', { name: 'Quantas coletas o Coletor fez' });
+    const problemas = within(grafico).getByRole('figure', { name: 'Quantas não trouxeram dado' });
+    expect(within(volume).getByRole('img', { name: /Quantas coletas o Coletor fez, por hora, de 03\/12 às 17:00 a 03\/12 às 19:00/ })).toBeInTheDocument();
+    expect(within(within(volume).getByRole('list')).getAllByRole('listitem').map((l) => l.textContent)).toEqual(['Coletas: todas as idas do Coletor aos bancos. Agora: 1.200']);
+    const legenda = within(within(problemas).getByRole('list')).getAllByRole('listitem').map((l) => l.textContent);
+    expect(legenda[0]).toMatch(/^Com erro: deram errado e contam para a quarentena .* Agora: 40$/);
+    expect(legenda[1]).toMatch(/^Sem contar falha: não trouxeram dado, mas não é falha .* Agora: 5$/);
     expect(grafico).toHaveTextContent('19h (agora)');
 
     const linhas = within(within(grafico).getByRole('table', { name: 'Coletas e erros por hora, em tabela' })).getAllByRole('row');
     expect(within(linhas[2]!).getAllByRole('cell').map((c) => c.textContent)).toEqual(['03/12 às 18:00', '5.875', '161', '106']);
 
-    const desenho = within(grafico).getByRole('img');
-    desenho.focus();
+    within(problemas).getByRole('img').focus();
     await u.keyboard('{ArrowLeft}');
-    expect(within(grafico).queryByRole('status')).toHaveTextContent('03/12 às 19:00');
+    expect(within(problemas).getByRole('status')).toHaveTextContent('03/12 às 19:00');
     await u.keyboard('{ArrowLeft}');
-    expect(within(grafico).getByRole('status')).toHaveTextContent('03/12 às 18:00 5.875 coletas 161 com erro 106 sem contar falha');
+    expect(within(problemas).getByRole('status')).toHaveTextContent('03/12 às 18:00 161 com erro 106 sem contar falha');
+    expect(within(problemas).getByRole('status')).toHaveTextContent('de 5.875 coletas');
+    expect(within(volume).queryByRole('status')).not.toBeInTheDocument();
     await u.keyboard('{ArrowRight}{ArrowRight}{ArrowRight}');
-    expect(within(grafico).getByRole('status')).toHaveTextContent('03/12 às 19:00');
+    expect(within(problemas).getByRole('status')).toHaveTextContent('03/12 às 19:00');
     await u.tab();
     expect(within(grafico).queryByRole('status')).not.toBeInTheDocument();
+    within(volume).getByRole('img').focus();
+    await u.keyboard('{ArrowRight}');
+    expect(within(volume).getByRole('status')).toHaveTextContent('03/12 às 19:00 1.200 coletas');
   });
 
   it('no zoom de um banco, segue a janela dos erros e mostra 24 horas quando a janela é a última hora', async () => {
