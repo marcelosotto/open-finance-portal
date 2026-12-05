@@ -75,12 +75,19 @@ export function OcorrenciasDoPcm({ perfil, parametros = {}, abrir, podeTratar = 
           <tbody>
             {estado.dados.itens.map((o) => (
               <tr key={o.ocorrenciaId}>
-                <td>
+                <td className="sem-quebra">
                   <Semaforo cor={corDoNivel(o.nivel)} palavra={nomeDaSeveridade(o.severidade)} />
                 </td>
                 <td>{nomeDaValidacao(o.validacao)}</td>
                 <td>{ondeAconteceu(o)}</td>
-                <td>{o.primeiroDia && o.primeiroDia !== o.dia ? `${dataCompleta(o.primeiroDia)} a ${dataCompleta(o.dia)}` : dataCompleta(o.dia)}</td>
+                <td>
+                  {o.primeiroDia && o.primeiroDia !== o.dia && (
+                    <>
+                      <span className="sem-quebra">{dataCompleta(o.primeiroDia)}</span> a{' '}
+                    </>
+                  )}
+                  <span className="sem-quebra">{dataCompleta(o.dia)}</span>
+                </td>
                 <td>{milhar(o.contagem)}</td>
                 <td>{nomeDoEstado(o.estado)}</td>
                 <td>

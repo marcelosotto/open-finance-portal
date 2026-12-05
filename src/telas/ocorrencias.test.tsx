@@ -53,7 +53,8 @@ describe('T22 ocorrências do PCM', () => {
     render(<Hospedeira />);
     const tabela = await screen.findByRole('table', { name: 'Ocorrências' });
     expect(within(tabela).getByText('VAL-65 · Dia não conforme no tempo de resposta')).toBeInTheDocument();
-    expect(within(tabela).getByText('03/12/2026 a 04/12/2026')).toBeInTheDocument();
+    expect(within(tabela).getByText('03/12/2026')).toBeInTheDocument();
+    expect(within(tabela).getByText('04/12/2026')).toBeInTheDocument();
     expect(within(tabela).getByText('Crítica')).toBeInTheDocument();
 
     await u.click(within(tabela).getByRole('button', { name: /^Abrir VAL-65/ }));

@@ -241,3 +241,6 @@ a.botao { display: inline-block; padding: 6px 12px; border: 1px solid var(--bord
 .grafico-do-desempenho .total { display: flex; flex-direction: column; justify-content: flex-start; background: var(--primaria); min-height: 1px; }
 .grafico-do-desempenho .erros { display: block; background: #c62828; }
 .grafico-do-desempenho .hora { font-size: 11px; color: var(--suave); text-align: center; }
+
+/* Célula curta que não pode quebrar (o nível da T22: ícone e palavra juntos). */
+.sem-quebra { white-space: nowrap; }
