@@ -367,6 +367,34 @@ describe('T43 massa de dados', () => {
     expect(await within(outro).findByText('O Simulador não respondeu.')).toBeInTheDocument();
   });
 
+  it('lotes: divide o novo lote entre os perfis de dados, fechando 100%', async () => {
+    const pedidos = simulador();
+    await entrar('engenharia', 'Massa de dados');
+    const u = userEvent.setup();
+    await u.click(await screen.findByRole('tab', { name: 'Lotes' }));
+    await u.click(await screen.findByRole('button', { name: '+ Novo lote' }));
+    const painel = screen.getByRole('complementary', { name: 'Novo lote' });
+    const pesos = within(painel).getByRole('group', { name: /Por perfil de dados/ });
+    expect(pesos).toHaveTextContent('total 100%');
+    await u.clear(within(pesos).getByLabelText('cliente-comum'));
+    await u.type(within(pesos).getByLabelText('cliente-comum'), '60');
+    await motivo(u, painel);
+    expect(pesos).toHaveTextContent('precisa fechar 100%');
+    expect(within(painel).getByRole('button', { name: 'Salvar' })).toBeDisabled();
+    await u.clear(within(pesos).getByLabelText('sem-movimento'));
+    await u.type(within(pesos).getByLabelText('sem-movimento'), '40');
+    await u.click(within(painel).getByRole('button', { name: 'Salvar' }));
+    await screen.findByText(/Lote lote-1 criado/);
+    expect(pedidos.find((p) => p.url === '/v1/simulador/massa/lotes' && p.metodo === 'POST')!.corpo).toMatchObject({
+      distribuicao: { perfis: { 'cliente-comum': 60, 'sem-movimento': 40 } },
+    });
+
+    await u.click(screen.getByRole('button', { name: '+ Novo lote' }));
+    const outro = screen.getByRole('complementary', { name: 'Novo lote' });
+    await u.selectOptions(within(outro).getByLabelText(/Distribuição/), 'padrao');
+    expect(within(outro).queryByRole('group', { name: /Por perfil de dados/ })).not.toBeInTheDocument();
+  });
+
   it('lotes: novo lote igual entre os bancos e cancelar', async () => {
     const pedidos = simulador();
     await entrar('engenharia', 'Massa de dados');
