@@ -22,7 +22,19 @@ import type { PerfilDeTeste } from '../logica/perfis';
 type Lista = { itens: OcorrenciaPcm[]; proximoCursor?: string | null };
 
 /** T22 — Ocorrências: o que o Validador PCM apontou, com dono, destino e histórico (UC08 e UC09 do PCM). */
-export function OcorrenciasDoPcm({ perfil, parametros = {}, abrir, podeTratar = false }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; abrir: (p: Record<string, string>) => void; podeTratar?: boolean }) {
+export function OcorrenciasDoPcm({
+  perfil,
+  parametros = {},
+  abrir,
+  podeTratar = false,
+  investigar,
+}: {
+  perfil: PerfilDeTeste;
+  parametros?: Record<string, string>;
+  abrir: (p: Record<string, string>) => void;
+  podeTratar?: boolean;
+  investigar?: (fapi: string) => void;
+}) {
   const filtros = { estado: parametros.estado ?? 'ABERTA', severidade: parametros.severidade ?? '' };
   const mudarFiltro = (novos: Partial<typeof filtros>) => abrir({ ...filtros, ...novos });
   const { estado, recarregar } = useBff<Lista>(perfil, consulta('/v1/pcm/ocorrencias', filtros));
@@ -100,12 +112,26 @@ export function OcorrenciasDoPcm({ perfil, parametros = {}, abrir, podeTratar = 
           </tbody>
         </table>
       )}
-      {parametros.ocorrencia && <Detalhe perfil={perfil} id={parametros.ocorrencia} podeTratar={podeTratar} fechar={() => abrir(filtros)} mudou={() => void recarregar()} />}
+      {parametros.ocorrencia && <Detalhe perfil={perfil} id={parametros.ocorrencia} podeTratar={podeTratar} investigar={investigar} fechar={() => abrir(filtros)} mudou={() => void recarregar()} />}
     </section>
   );
 }
 
-function Detalhe({ perfil, id, podeTratar, fechar, mudou }: { perfil: PerfilDeTeste; id: string; podeTratar: boolean; fechar: () => void; mudou: () => void }) {
+function Detalhe({
+  perfil,
+  id,
+  podeTratar,
+  investigar,
+  fechar,
+  mudou,
+}: {
+  perfil: PerfilDeTeste;
+  id: string;
+  podeTratar: boolean;
+  investigar?: (fapi: string) => void;
+  fechar: () => void;
+  mudou: () => void;
+}) {
   const [versao, setVersao] = useState<{ id: string; etag?: string; dados?: OcorrenciaPcm; problema?: Problema } | null>(null);
   const [motivo, setMotivo] = useState('');
   const [problema, setProblema] = useState<Problema | null>(null);
@@ -171,6 +197,14 @@ function Detalhe({ perfil, id, podeTratar, fechar, mudou }: { perfil: PerfilDeTe
               {o.evidencias.map((e) => (
                 <li key={e}>
                   <code>{e}</code> <Copiar texto={e} rotulo="Copiar o fapiInteractionId" />
+                  {investigar && (
+                    <>
+                      {' '}
+                      <button type="button" className="link" onClick={() => investigar(e)}>
+                        Investigar
+                      </button>
+                    </>
+                  )}
                 </li>
               ))}
             </ul>

@@ -9,6 +9,7 @@ import { parametrosDosErros } from './logica/erros';
 import { Busca } from './telas/Busca';
 import { DesempenhoDasTransmissoras } from './telas/Desempenho';
 import { OcorrenciasDoPcm } from './telas/Ocorrencias';
+import { InvestigarChamada, MetasDoPcm, VisaoGeralDoPcm } from './telas/Pcm';
 import { AgendaDaColeta, Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
 import { ConfiguracaoDoColetor, TransmissorasDoColetor } from './telas/ConfiguracaoDoColetor';
 import { Auditoria } from './telas/Simulador';
@@ -115,8 +116,22 @@ function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; param
       return <RetornoOficialDoMqd perfil={perfil} />;
     case 'T16':
       return <ReprocessarNoMqd perfil={perfil} />;
+    case 'T20':
+      return <VisaoGeralDoPcm perfil={perfil} parametros={parametros} ir={abrir} />;
     case 'T22':
-      return <OcorrenciasDoPcm perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T22', novos)} podeTratar={acoesDaTela(codigo, eu.menus).includes('fazer')} />;
+      return (
+        <OcorrenciasDoPcm
+          perfil={perfil}
+          parametros={parametros}
+          abrir={(novos) => abrir('T22', novos)}
+          podeTratar={acoesDaTela(codigo, eu.menus).includes('fazer')}
+          investigar={acoesDaTela('T23', eu.menus).length > 0 ? (fapi) => abrir('T23', { fapi }) : undefined}
+        />
+      );
+    case 'T23':
+      return <InvestigarChamada perfil={perfil} parametros={parametros} ir={abrir} />;
+    case 'T25':
+      return <MetasDoPcm perfil={perfil} podeAlterar={acoesDaTela(codigo, eu.menus).includes('alterar')} />;
     case 'T27':
       return <DesempenhoDasTransmissoras perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T27', novos)} />;
     case 'T30':

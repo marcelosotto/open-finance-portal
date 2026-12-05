@@ -47,6 +47,7 @@ const VALIDACOES: Record<string, string> = {
   'VAL-66': 'Mês em risco no tempo de resposta',
   'VAL-67': 'Disponibilidade do dia abaixo de 95%',
   'VAL-68': 'Disponibilidade de 90 dias abaixo de 99,5%',
+  'VAL-69': 'Limites recebidos acima da meta interna',
 };
 
 export function nomeDaValidacao(validacao: string): string {
