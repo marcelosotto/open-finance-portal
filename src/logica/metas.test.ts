@@ -7,6 +7,7 @@ import {
   metaParaTexto,
   metasDoIndicador,
   nomeDoIndicador,
+  ocorrenciasAbertas,
   resultadoDoMqd,
   resumoDasCores,
   valorDoIndicador,
@@ -83,5 +84,8 @@ describe('metas e indicadores do PCM (T20 e T25)', () => {
     expect(resultadoDoMqd('invalid').cor).toBe('vermelho');
     expect(resultadoDoMqd('not_validated').texto).toBe('Não validada');
     expect(resultadoDoMqd(null).texto).toBe('Sem validação no MQD');
+    expect(ocorrenciasAbertas(1, false)).toBe('1 ocorrência aberta');
+    expect(ocorrenciasAbertas(0, false)).toBe('0 ocorrências abertas');
+    expect(ocorrenciasAbertas(100, true)).toBe('mais de 100 ocorrências abertas');
   });
 });

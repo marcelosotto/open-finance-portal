@@ -214,7 +214,9 @@ export function MassaDoSimulador({ perfil, podeAlterar, consentimentos }: Props 
               abrirCliente={setCliente}
             />
           )}
-          {aba === 'Lotes' && <Lotes perfil={perfil} podeAlterar={podeAlterar} distribuicoes={massa.estado.dados.distribuicoes} bancos={ativos} avisar={recarregar} />}
+          {aba === 'Lotes' && (
+            <Lotes perfil={perfil} podeAlterar={podeAlterar} distribuicoes={massa.estado.dados.distribuicoes} bancos={ativos} perfis={massa.estado.dados.perfis} avisar={recarregar} />
+          )}
           {aba === 'Distribuições' && (
             <Distribuicoes perfil={perfil} podeAlterar={podeAlterar} distribuicoes={massa.estado.dados.distribuicoes} bancos={ativos} perfis={massa.estado.dados.perfis} avisar={recarregar} />
           )}
@@ -614,19 +616,26 @@ function formatarReais(valor: number | null | undefined): string {
   return typeof valor === 'number' ? valor.toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' }) : '—';
 }
 
-function Lotes({ perfil, podeAlterar, distribuicoes, bancos, avisar }: Aba & { distribuicoes: Distribuicao[]; bancos: Banco[] }) {
+function Lotes({ perfil, podeAlterar, distribuicoes, bancos, perfis, avisar }: Aba & { distribuicoes: Distribuicao[]; bancos: Banco[]; perfis: { nome: string }[] }) {
   const { estado, recarregar } = useBff<{ itens: Lote[] }>(perfil, '/v1/simulador/massa/lotes');
   const [painel, setPainel] = useState<{ tipo: 'novo' } | { tipo: 'cancelar'; lote: Lote } | null>(null);
   const [quantidade, setQuantidade] = useState('100');
   const [distribuicao, setDistribuicao] = useState('');
   const [consentimentos, setConsentimentos] = useState('1');
   const [semente, setSemente] = useState('');
+  const [pesosDosPerfis, setPesosDosPerfis] = useState<Record<string, number>>({});
   const quantos = Number(quantidade);
+  const pesosOk = distribuicao !== '' || total(pesosDosPerfis) === 100;
+  const abrirNovo = () => {
+    // Começa como antes, todo mundo cliente comum; os outros perfis aparecem zerados para dividir.
+    setPesosDosPerfis(Object.fromEntries(perfis.map((p) => [p.nome, p.nome === 'cliente-comum' ? 100 : 0])));
+    setPainel({ tipo: 'novo' });
+  };
   return (
     <>
       {podeAlterar && (
         <div className="acoes">
-          <button type="button" onClick={() => setPainel({ tipo: 'novo' })}>
+          <button type="button" onClick={abrirNovo}>
             + Novo lote
           </button>
         </div>
@@ -673,7 +682,7 @@ function Lotes({ perfil, podeAlterar, distribuicoes, bancos, avisar }: Aba & { d
       {painel?.tipo === 'novo' && (
         <Painel
           titulo="Novo lote"
-          pronto={Number.isInteger(quantos) && quantos > 0}
+          pronto={Number.isInteger(quantos) && quantos > 0 && pesosOk}
           fechar={() => setPainel(null)}
           salvar={async (motivo) => {
             const pedido = {
@@ -682,7 +691,7 @@ function Lotes({ perfil, podeAlterar, distribuicoes, bancos, avisar }: Aba & { d
               ...(semente ? { semente: Number(semente) } : {}),
               ...(distribuicao
                 ? { distribuicaoNome: distribuicao }
-                : { distribuicao: { bancos: dividirIgual(bancos.map((b) => b.endereco)), perfis: { 'cliente-comum': 100 } } }),
+                : { distribuicao: { bancos: dividirIgual(bancos.map((b) => b.endereco)), perfis: Object.fromEntries(Object.entries(pesosDosPerfis).filter(([, p]) => p > 0)) } }),
             };
             const r = await escrever<{ id: string }>(perfil, 'POST', '/v1/simulador/massa/lotes', pedido, motivo);
             if (!r.ok) return r.problema;
@@ -706,6 +715,12 @@ function Lotes({ perfil, podeAlterar, distribuicoes, bancos, avisar }: Aba & { d
               ))}
             </select>
           </label>
+          {distribuicao === '' && (
+            <>
+              <Pesos titulo="Por perfil de dados (%)" pesos={pesosDosPerfis} mudar={setPesosDosPerfis} />
+              <p className="nota">Cada perfil diz quais produtos o cliente pode ter. O cliente-completo tem os 12; o produto só nasce se o banco o oferecer.</p>
+            </>
+          )}
           <label className="campo">
             Consentimentos por cliente
             <input type="number" min={1} value={consentimentos} onChange={(e) => setConsentimentos(e.target.value)} />

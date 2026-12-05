@@ -48,7 +48,7 @@ describe('T20 visão geral do PCM', () => {
         },
       },
       'GET /v1/pcm/indicadores?dia=2026-12-02': { corpo: { itens: [] } },
-      'GET /v1/pcm/ocorrencias?estado=ABERTA': { corpo: { itens: [{ ocorrenciaId: 'o1', nivel: 'vermelho' }, { ocorrenciaId: 'o2', nivel: 'amarelo' }] } },
+      'GET /v1/pcm/ocorrencias?estado=ABERTA': { corpo: { itens: [{ ocorrenciaId: 'o1', nivel: 'vermelho' }, { ocorrenciaId: 'o2', nivel: 'amarelo' }], proximoCursor: '2' } },
     });
     const u = userEvent.setup();
     render(<Hospedeira tela="T20" inicial={{ dia: '2026-12-03' }} />);
@@ -59,7 +59,8 @@ describe('T20 visão geral do PCM', () => {
     expect(within(linhas[2]!).getByText('99,00%')).toBeInTheDocument();
     expect(screen.getByText('2 bancos: 1 no amarelo e 1 no verde.')).toBeInTheDocument();
     expect(screen.getByText('provisório: o dia ainda está aberto')).toBeInTheDocument();
-    expect(await screen.findByText(/no vermelho\)/)).toHaveTextContent('(1 no vermelho)');
+    expect(await screen.findByText(/no vermelho\)/)).toHaveTextContent('(entre as primeiras, 1 no vermelho)');
+    expect(screen.getByRole('button', { name: 'mais de 2 ocorrências abertas' })).toBeInTheDocument();
 
     await u.click(within(tabela).getByRole('button', { name: 'Banco Alfa' }));
     expect(screen.getByText(`T27 {"banco":"${ALFA}","mes":"2026-12"}`)).toBeInTheDocument();

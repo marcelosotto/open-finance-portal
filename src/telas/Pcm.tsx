@@ -11,6 +11,7 @@ import {
   linhasPorBanco,
   metaParaTexto,
   metasDoIndicador,
+  ocorrenciasAbertas,
   resultadoDoMqd,
   resumoDasCores,
   valorDoIndicador,
@@ -30,7 +31,7 @@ type Aviso = { modulo?: string; texto: string };
 export function VisaoGeralDoPcm({ perfil, parametros = {}, ir }: { perfil: PerfilDeTeste; parametros?: Record<string, string>; ir: Ir }) {
   const dia = parametros.dia ?? hojeUtc();
   const { estado, recarregar } = useBff<{ itens: IndicadorPcm[] }>(perfil, consulta('/v1/pcm/indicadores', { dia }));
-  const abertas = useBff<{ itens: OcorrenciaPcm[] }>(perfil, '/v1/pcm/ocorrencias?estado=ABERTA');
+  const abertas = useBff<{ itens: OcorrenciaPcm[]; proximoCursor?: string | null }>(perfil, '/v1/pcm/ocorrencias?estado=ABERTA');
   const linhas = estado.tipo === 'pronto' ? linhasPorBanco(estado.dados.itens) : [];
   const provisorio = estado.tipo === 'pronto' && estado.dados.itens.some((i) => i.situacao === 'provisorio');
   return (
@@ -49,10 +50,10 @@ export function VisaoGeralDoPcm({ perfil, parametros = {}, ir }: { perfil: Perfi
       {abertas.estado.tipo === 'pronto' && (
         <p>
           <button type="button" className="link" onClick={() => ir('T22', { estado: 'ABERTA' })}>
-            {abertas.estado.dados.itens.length === 1 ? '1 ocorrência aberta' : `${milhar(abertas.estado.dados.itens.length)} ocorrências abertas`}
+            {ocorrenciasAbertas(abertas.estado.dados.itens.length, Boolean(abertas.estado.dados.proximoCursor))}
           </button>
           {abertas.estado.dados.itens.length > 0 &&
-            ` (${abertas.estado.dados.itens.filter((o) => o.nivel === 'vermelho').length} no vermelho)`}
+            ` (${abertas.estado.dados.proximoCursor ? 'entre as primeiras, ' : ''}${abertas.estado.dados.itens.filter((o) => o.nivel === 'vermelho').length} no vermelho)`}
         </p>
       )}
       {estado.tipo === 'carregando' && <Carregando />}
@@ -162,9 +163,9 @@ function DetalheDaChamada({ d, ir }: { d: Detalhe; ir: Ir }) {
           {a.texto}
         </div>
       ))}
-      <h2>
+      <p>
         <code>{d.fapiInteractionId}</code> <Copiar texto={d.fapiInteractionId} rotulo="Copiar o fapiInteractionId" />
-      </h2>
+      </p>
       <h3>Medições</h3>
       {d.medicoes.length === 0 ? (
         <p className="vazio">O Validador PCM não mediu esta chamada nos últimos 90 dias.</p>

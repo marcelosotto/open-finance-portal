@@ -131,3 +131,11 @@ export function resultadoDoMqd(resultado: string | null | undefined): { texto: s
   }
   return resultado === 'not_validated' ? { texto: 'Não validada', cor: 'cinza' } : { texto: 'Sem validação no MQD', cor: 'cinza' };
 }
+
+/** "1 ocorrência aberta", "12 ocorrências abertas" ou "mais de 100 ocorrências abertas" quando a lista tem outra página. */
+export function ocorrenciasAbertas(quantas: number, haMais: boolean): string {
+  if (haMais) {
+    return `mais de ${milhar(quantas)} ocorrências abertas`;
+  }
+  return quantas === 1 ? '1 ocorrência aberta' : `${milhar(quantas)} ocorrências abertas`;
+}
