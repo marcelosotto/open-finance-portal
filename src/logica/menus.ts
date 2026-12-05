@@ -1,7 +1,7 @@
 import type { Menu, TelaDoMenu } from '../api/tipos';
 
 /** As telas que o portal já desenha nesta spec. As demais abrem "Esta tela ainda não está disponível." */
-export const TELAS_PRONTAS = new Set(['T00', 'T01', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15', 'T16', 'T27', 'T30', 'T31', 'T32', 'T33', 'T34', 'T40', 'T41', 'T42', 'T43', 'T45', 'T53']);
+export const TELAS_PRONTAS = new Set(['T00', 'T01', 'T10', 'T11', 'T12', 'T13', 'T14', 'T15', 'T16', 'T22', 'T27', 'T30', 'T31', 'T32', 'T33', 'T34', 'T40', 'T41', 'T42', 'T43', 'T45', 'T53']);
 
 /** As ações que o BFF liberou na tela (RN04); "alterar" liga os botões de mudar. */
 export function acoesDaTela(codigo: string, menus: readonly Menu[]): readonly string[] {

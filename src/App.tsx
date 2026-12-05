@@ -8,6 +8,7 @@ import { guardarPerfil, perfilGuardado, type PerfilDeTeste } from './logica/perf
 import { parametrosDosErros } from './logica/erros';
 import { Busca } from './telas/Busca';
 import { DesempenhoDasTransmissoras } from './telas/Desempenho';
+import { OcorrenciasDoPcm } from './telas/Ocorrencias';
 import { AgendaDaColeta, Fluxos, NaoDisponivel, SaudeDoColetor } from './telas/Coleta';
 import { ConfiguracaoDoColetor, TransmissorasDoColetor } from './telas/ConfiguracaoDoColetor';
 import { Auditoria } from './telas/Simulador';
@@ -114,6 +115,8 @@ function Tela({ codigo, parametros, perfil, eu, abrir }: { codigo: string; param
       return <RetornoOficialDoMqd perfil={perfil} />;
     case 'T16':
       return <ReprocessarNoMqd perfil={perfil} />;
+    case 'T22':
+      return <OcorrenciasDoPcm perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T22', novos)} podeTratar={acoesDaTela(codigo, eu.menus).includes('fazer')} />;
     case 'T27':
       return <DesempenhoDasTransmissoras perfil={perfil} parametros={parametros} abrir={(novos) => abrir('T27', novos)} />;
     case 'T30':
